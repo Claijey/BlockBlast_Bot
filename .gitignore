@@ -8,4 +8,5 @@ run_state.json.tmp
 weights_best.json
 android-app/build/
 android-app/debug.keystore
+java-trainer/build/
 *.apk

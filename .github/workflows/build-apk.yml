@@ -36,6 +36,7 @@ jobs:
           mkdir -p /tmp/bb-java-test
           javac -encoding UTF-8 -d /tmp/bb-java-test \
             android-app/src/com/blockblast/bot/SolverWeights.java \
+            android-app/src/com/blockblast/bot/WeightSet.java \
             android-app/src/com/blockblast/bot/BlockBlastSolver.java \
             android-app/src/com/blockblast/bot/DeviceCalibration.java \
             android-app/src/com/blockblast/bot/BoardVision.java \
