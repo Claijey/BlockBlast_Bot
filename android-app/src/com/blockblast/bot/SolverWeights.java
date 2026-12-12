@@ -59,4 +59,6 @@ public final class SolverWeights {
     public static final double PEN_NO_4X1 = 0.0000000000;
     public static final double PEN_MIN_GAP_5 = 0.0000000000;
     public static final double PEN_MULTI_CLEAR_SPLIT = 7.0612204693;
+    public static final double PEN_ONE_5LINE = 85.0000000000;
+    public static final double AMMO_5_ADJ_BONUS = 12.0000000000;
 }

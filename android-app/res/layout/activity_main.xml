@@ -20,7 +20,7 @@
             android:layout_weight="1"
             android:ellipsize="end"
             android:maxLines="1"
-            android:text="Block Blast Bot v4.2"
+            android:text="Block Blast Bot v4.3"
             android:textColor="#F8FAFC"
             android:textSize="14.5sp"
             android:textStyle="bold" />

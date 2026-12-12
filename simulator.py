@@ -15,10 +15,13 @@ from itertools import permutations
 from typing import Sequence
 
 from blockblast_bot import (
+    BYTE_MIN_EMPTY_RUN,
     COMBO_RULE_MODE,
     ComboState,
     DEFAULT_WEIGHTS,
     EvalWeights,
+    MASK64,
+    NOT_COL7,
     apply_move,
     end_round_combo,
     load_weights,
@@ -128,7 +131,62 @@ def _build_catalog() -> tuple[PieceSpec, ...]:
 PIECE_CATALOG: tuple[PieceSpec, ...] = _build_catalog()
 NAME_TO_INDEX: dict[str, int] = {spec.name: i for i, spec in enumerate(PIECE_CATALOG)}
 CELLS_TO_NAME: dict[tuple[tuple[int, int], ...], str] = {spec.cells: spec.name for spec in PIECE_CATALOG}
-VALID_MODES: tuple[str, ...] = ("solvable_realistic", "uniform_hard", "adversarial_combo", "libtask_realistic")
+VALID_MODES: tuple[str, ...] = (
+    "solvable_realistic",
+    "uniform_hard",
+    "adversarial_combo",
+    "libtask_realistic",
+    "libtask_full",
+)
+
+
+def _board_shield_flags(board: int) -> tuple[bool, bool, bool]:
+    """Return (has_3x3, has_1x5, has_5x1) in O(1) bitwise ops."""
+    empty = (~board) & MASK64
+    e2h = empty & ((empty >> 1) & NOT_COL7)
+    e3h = e2h & ((e2h >> 1) & NOT_COL7)
+    has_3x3 = (e3h & (e3h >> 8) & (e3h >> 16)) != 0
+    has_1x5 = (e3h & (e3h >> 2)) != 0
+    e2v = empty & (empty >> 8)
+    e3v = e2v & (e2v >> 8)
+    has_5x1 = (e3v & (e3v >> 16)) != 0
+    return has_3x3, has_1x5, has_5x1
+
+
+def _board_min_gap_ge_5(board: int) -> bool:
+    """True if every non-full row and column has minimum empty run >= 5 (LimitHighCombo PID 12008 trigger)."""
+    if board == 0:
+        return True
+    for shift in (0, 8, 16, 24, 32, 40, 48, 56):
+        mg = BYTE_MIN_EMPTY_RUN[(board >> shift) & 0xFF]
+        if 0 < mg < 5:
+            return False
+    for c in range(8):
+        col_x = (board >> c) & 0x0101010101010101
+        col_bits = ((col_x * 0x0102040810204080) >> 56) & 0xFF
+        mg = BYTE_MIN_EMPTY_RUN[col_bits]
+        if 0 < mg < 5:
+            return False
+    return True
+
+
+def _triple_has_move1_clear(board: int, triple: tuple[int, int, int]) -> bool:
+    for idx in triple:
+        for m in PIECE_CATALOG[idx].masks:
+            if (board & m) == 0:
+                _, lines = apply_move(board, m)
+                if lines > 0:
+                    return True
+    return False
+
+
+def _triple_placement_freedom(board: int, triple: tuple[int, int, int]) -> int:
+    total = 0
+    for idx in triple:
+        for m in PIECE_CATALOG[idx].masks:
+            if (board & m) == 0:
+                total += 1
+    return total
 
 
 def can_place_any_order(board: int, piece_indices: tuple[int, int, int]) -> bool:
@@ -220,13 +278,67 @@ class PieceGenerator:
             (w * 0.25 if spec.ncells <= 3 else w)
             for w, spec in zip(weights, PIECE_CATALOG)
         ]
+        self._very_high_score_weights = [
+            (w * 0.08 if spec.ncells <= 2 else (w * 0.15 if spec.ncells == 3 else w))
+            for w, spec in zip(weights, PIECE_CATALOG)
+        ]
 
-    def next_triple(self, board: int, score: int = 0) -> tuple[int, int, int]:
-        active_weights = (
-            self._high_score_weights
-            if (self.mode == "libtask_realistic" and score >= 2000)
-            else self._weights
-        )
+    def _active_weights(self, score: int) -> list[float]:
+        if self.mode == "libtask_full":
+            if score >= 3000:
+                return self._very_high_score_weights
+            if score >= 2000:
+                return self._high_score_weights
+            return self._weights
+        if self.mode == "libtask_realistic" and score >= 2000:
+            return self._high_score_weights
+        return self._weights
+
+    def next_triple(self, board: int, score: int = 0, combo: int = 0) -> tuple[int, int, int]:
+        active_weights = self._active_weights(score)
+
+        if self.mode == "libtask_full":
+            # Trap 1: func_death_blcok (PID 24001) — punish missing 3x3 / 1x5 / 5x1 shields
+            if score >= 1500:
+                has_3x3, has_1x5, has_5x1 = _board_shield_flags(board)
+                missing_killers: list[int] = []
+                if not has_3x3:
+                    missing_killers.append(NAME_TO_INDEX["3x3"])
+                if not has_1x5:
+                    missing_killers.append(NAME_TO_INDEX["1x5"])
+                if not has_5x1:
+                    missing_killers.append(NAME_TO_INDEX["5x1"])
+                if missing_killers and self.rng.random() < (0.55 if score >= 5000 else 0.40):
+                    killer_idx = self.rng.choice(missing_killers)
+                    rest = self.rng.choices(self._indices, weights=active_weights, k=2)
+                    return (killer_idx, rest[0], rest[1])
+
+            # Trap 3: LimitHighCombo (PID 12008) — when combo>=3 and minGap>=5, avoid giving easy clears
+            limit_combo = combo >= 3 and _board_min_gap_ge_5(board)
+            # Trap 4: InstinctHard (PID 18001/18002) — pick tightest solvable triple among candidates
+            instinct_hard = score >= 2500 and self.rng.random() < 0.28
+
+            solvable_cands: list[tuple[int, int, int]] = []
+            last_chosen: tuple[int, int, int] = (0, 0, 0)
+            target_cands = 4 if instinct_hard else (5 if limit_combo else 1)
+
+            for _ in range(self.max_retries):
+                draw = self.rng.choices(self._indices, weights=active_weights, k=3)
+                cand = (draw[0], draw[1], draw[2])
+                last_chosen = cand
+                if can_place_any_order(board, cand):
+                    if limit_combo and not _triple_has_move1_clear(board, cand):
+                        return cand
+                    solvable_cands.append(cand)
+                    if len(solvable_cands) >= target_cands:
+                        break
+
+            if solvable_cands:
+                if instinct_hard:
+                    return min(solvable_cands, key=lambda tr: _triple_placement_freedom(board, tr))
+                return solvable_cands[0]
+            return last_chosen
+
         if self.mode in ("solvable_realistic", "libtask_realistic"):
             chosen: tuple[int, int, int] = (0, 0, 0)
             for _ in range(self.max_retries):
@@ -265,11 +377,17 @@ def _piece_dict(spec: PieceSpec) -> dict:
     }
 
 
-def _score_move(ncells: int, lines: int, streak_after: int, board_after: int) -> int:
+def _score_move(
+    ncells: int, lines: int, streak_after: int, board_after: int, use_libtask_formula: bool = False
+) -> int:
     pts = ncells
     if lines > 0:
-        multi_line_bonus = 1.0 if lines == 1 else (1.0 + 0.5 * (lines - 1))
-        pts += int(round(10 * lines * max(1, streak_after) * multi_line_bonus))
+        if use_libtask_formula:
+            multi_base = 10 if lines == 1 else (10 * lines * (lines - 1))
+            pts += multi_base * max(1, streak_after)
+        else:
+            multi_line_bonus = 1.0 if lines == 1 else (1.0 + 0.5 * (lines - 1))
+            pts += int(round(10 * lines * max(1, streak_after) * multi_line_bonus))
         if board_after == 0:
             pts += 300
     return pts
@@ -301,8 +419,9 @@ def run_episode(
     solve_calls = 0
 
     try:
+        use_libtask_scoring = mode in ("libtask_realistic", "libtask_full")
         while max_rounds <= 0 or rounds_survived < max_rounds:
-            triple = gen.next_triple(board, score=score)
+            triple = gen.next_triple(board, score=score, combo=combo_state.streak)
             pieces = [_piece_dict(PIECE_CATALOG[idx]) for idx in triple]
 
             t0 = time.perf_counter()
@@ -324,7 +443,13 @@ def run_episode(
                     combo_breaks += 1
                 if combo_state.streak > max_combo:
                     max_combo = combo_state.streak
-                score += _score_move(pieces[p_idx]["ncells"], step_lines, combo_state.streak, board)
+                score += _score_move(
+                    pieces[p_idx]["ncells"],
+                    step_lines,
+                    combo_state.streak,
+                    board,
+                    use_libtask_formula=use_libtask_scoring,
+                )
 
             if len(plan) < len(pieces):
                 died = True

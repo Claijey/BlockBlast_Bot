@@ -28,6 +28,7 @@ public final class BlockBlastSolver {
     private static final int[] BYTE_POP = new int[256];
     private static final boolean[] BYTE_ADJ2 = new boolean[256];
     private static final int[] BYTE_MIN_GAP = new int[256];
+    private static final boolean[] BYTE_SINGLE_GAP = new boolean[256];
     private static final double INV_LN2 = 1.0 / Math.log(2.0);
 
     static {
@@ -47,16 +48,22 @@ public final class BlockBlastSolver {
 
             int minR = 9;
             int run = 0;
+            int runCount = 0;
             for (int bit = 0; bit < 8; bit++) {
                 if ((x & (1 << bit)) == 0) {
                     run++;
                 } else if (run > 0) {
                     if (run < minR) minR = run;
+                    runCount++;
                     run = 0;
                 }
             }
-            if (run > 0 && run < minR) minR = run;
+            if (run > 0) {
+                if (run < minR) minR = run;
+                runCount++;
+            }
             BYTE_MIN_GAP[x] = (minR == 9) ? 0 : minR;
+            BYTE_SINGLE_GAP[x] = (runCount == 1);
         }
     }
 
@@ -268,6 +275,8 @@ public final class BlockBlastSolver {
         if (fit1x5 == 0) {
             score -= SolverWeights.PEN_NO_1X5;
             if (e4h == 0L) score -= SolverWeights.PEN_NO_1X4;
+        } else if (fit1x5 == 1) {
+            score -= SolverWeights.PEN_ONE_5LINE;
         } else {
             score += Math.min(fit1x5, 10) * SolverWeights.BONUS_5LINE;
         }
@@ -275,6 +284,8 @@ public final class BlockBlastSolver {
         if (fit5x1 == 0) {
             score -= SolverWeights.PEN_NO_5X1;
             if (e4v == 0L) score -= SolverWeights.PEN_NO_4X1;
+        } else if (fit5x1 == 1) {
+            score -= SolverWeights.PEN_ONE_5LINE;
         } else {
             score += Math.min(fit5x1, 10) * SolverWeights.BONUS_5LINE;
         }
@@ -359,10 +370,10 @@ public final class BlockBlastSolver {
 
         score += SolverWeights.BONUS_CENTER_4X4 * Long.bitCount(empty & CENTER_4X4);
 
-        boolean boardSafe = fit3x3 >= 2 && fit1x5 >= 1 && fit5x1 >= 1;
+        boolean boardSafe = fit3x3 >= 1 && fit1x5 >= 1 && fit5x1 >= 1;
         boolean checkGap = streak >= 3 && SolverWeights.PEN_MIN_GAP_5 > 0.0;
         if (boardSafe || checkGap) {
-            int n7 = 0, n6Adj = 0, n6Sep = 0;
+            int n7 = 0, n6Adj = 0, n6Sep = 0, n5Adj = 0;
             int minRowGap = 9, minColGap = 9;
             for (int r = 0; r < 8; r++) {
                 int rowBits = (int) ((b >>> (r * 8)) & 0xFFL);
@@ -376,6 +387,8 @@ public final class BlockBlastSolver {
                     else if (rc == 6) {
                         if (BYTE_ADJ2[rowBits]) n6Adj++;
                         else n6Sep++;
+                    } else if (rc == 5 && streak >= 3 && BYTE_SINGLE_GAP[rowBits]) {
+                        n5Adj++;
                     }
                 }
             }
@@ -392,6 +405,8 @@ public final class BlockBlastSolver {
                     else if (cc == 6) {
                         if (BYTE_ADJ2[colBits]) n6Adj++;
                         else n6Sep++;
+                    } else if (cc == 5 && streak >= 3 && BYTE_SINGLE_GAP[colBits]) {
+                        n5Adj++;
                     }
                 }
             }
@@ -399,7 +414,7 @@ public final class BlockBlastSolver {
             if (checkGap && minRowGap >= 5 && minColGap >= 5) {
                 score -= SolverWeights.PEN_MIN_GAP_5;
             }
-            if (boardSafe && (n7 > 0 || n6Adj > 0 || n6Sep > 0)) {
+            if (boardSafe && (n7 > 0 || n6Adj > 0 || n6Sep > 0 || n5Adj > 0)) {
                 int rem = 4;
                 int take7 = Math.min(n7, rem);
                 double ammo = take7 * SolverWeights.AMMO_7_BONUS;
@@ -411,6 +426,11 @@ public final class BlockBlastSolver {
                     if (rem > 0) {
                         int take6s = Math.min(n6Sep, rem);
                         ammo += take6s * SolverWeights.AMMO_6_SPLIT_BONUS;
+                        rem -= take6s;
+                        if (rem > 0 && n5Adj > 0) {
+                            int take5a = Math.min(n5Adj, rem);
+                            ammo += take5a * SolverWeights.AMMO_5_ADJ_BONUS;
+                        }
                     }
                 }
                 double mult = (streak == 0) ? 1.0
@@ -521,6 +541,30 @@ public final class BlockBlastSolver {
         }
     }
 
+    private static final class Ply2Key {
+        final long board;
+        final int packedMeta;
+
+        Ply2Key(int idx2, long board, int streak, int msc, int clearSteps) {
+            this.board = board;
+            this.packedMeta = (idx2 << 24) | ((streak & 0xFFFF) << 8) | ((msc & 0xF) << 4) | (clearSteps & 0xF);
+        }
+
+        @Override
+        public int hashCode() {
+            long h = board ^ (board >>> 32);
+            return (int) (h * 31L + packedMeta);
+        }
+
+        @Override
+        public boolean equals(Object obj) {
+            if (this == obj) return true;
+            if (!(obj instanceof Ply2Key)) return false;
+            Ply2Key o = (Ply2Key) obj;
+            return this.board == o.board && this.packedMeta == o.packedMeta;
+        }
+    }
+
     private static final Comparator<Cand> CAND_DESC = (a, b) -> Double.compare(b.score, a.score);
 
     public static SolveResult solveRound(long board, List<Piece> pieces, int startCombo, int startMsc) {
@@ -561,7 +605,7 @@ public final class BlockBlastSolver {
         int bestEndStreak = s0Streak;
         int bestEndMsc = s0Msc;
 
-        Map<Long, Double> ttPly2 = new HashMap<>(256);
+        Map<Ply2Key, Double> ttPly2 = new HashMap<>(256);
         long[] mv = new long[2];
         int[] cs = new int[3];
 
@@ -670,7 +714,7 @@ public final class BlockBlastSolver {
 
                     for (Cand c2 : kept2) {
                         int cs12 = cs1 + (c2.lines > 0 ? 1 : 0);
-                        long ttKey = c2.board ^ (0x9E3779B97F4A7C15L * ((idx2 << 16) ^ (c2.streak << 4) ^ (c2.msc << 2) ^ cs12));
+                        Ply2Key ttKey = new Ply2Key(idx2, c2.board, c2.streak, c2.msc, cs12);
                         Double prevBest = ttPly2.get(ttKey);
                         if (prevBest != null && c2.rew <= prevBest) continue;
                         ttPly2.put(ttKey, c2.rew);

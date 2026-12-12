@@ -477,22 +477,25 @@ BYTE_ADJ_EMPTY2: tuple[bool, ...] = tuple(
 )
 
 
-def _compute_min_empty_run(byte: int) -> int:
-    min_r = 9
+def _compute_min_empty_run_and_single_gap(byte: int) -> tuple[int, bool]:
+    runs = []
     run = 0
     for bit in range(8):
         if (byte & (1 << bit)) == 0:
             run += 1
         elif run > 0:
-            if run < min_r:
-                min_r = run
+            runs.append(run)
             run = 0
-    if run > 0 and run < min_r:
-        min_r = run
-    return 0 if min_r == 9 else min_r
+    if run > 0:
+        runs.append(run)
+    if not runs:
+        return 0, False
+    return min(runs), (len(runs) == 1)
 
 
-BYTE_MIN_EMPTY_RUN: tuple[int, ...] = tuple(_compute_min_empty_run(x) for x in range(256))
+_BYTE_GAP_INFO = tuple(_compute_min_empty_run_and_single_gap(x) for x in range(256))
+BYTE_MIN_EMPTY_RUN: tuple[int, ...] = tuple(g[0] for g in _BYTE_GAP_INFO)
+BYTE_SINGLE_GAP: tuple[bool, ...] = tuple(g[1] for g in _BYTE_GAP_INFO)
 
 # Canonical (h, w, ncells, perimeter) signatures from libtask.so ShapeInfo::blockInfos (62 shapes)
 VALID_SHAPE_SIGNATURES = frozenset(
@@ -663,6 +666,9 @@ WEIGHT_BOUNDS: dict[str, tuple[float, float]] = {
     "pen_no_4x1": (0.0, 1200.0),
     "pen_min_gap_5": (0.0, 500.0),
     "pen_multi_clear_split": (0.0, 120.0),
+    # v4.3 single-5line warning & staggered 5/8 pipeline ammo
+    "pen_one_5line": (0.0, 400.0),
+    "ammo_5_adj_bonus": (0.0, 60.0),
 }
 
 
@@ -731,6 +737,9 @@ class EvalWeights:
     pen_no_4x1: float = 120.0
     pen_min_gap_5: float = 80.0
     pen_multi_clear_split: float = 15.0
+    # v4.3 single-5line warning & staggered 5/8 pipeline ammo
+    pen_one_5line: float = 85.0
+    ammo_5_adj_bonus: float = 12.0
 
     def to_vector(self) -> list[float]:
         return [float(getattr(self, name)) for name in WEIGHT_FIELD_NAMES]
@@ -1519,6 +1528,7 @@ def eval_board(
     _byte_pop=BYTE_POPCOUNT,
     _byte_adj2=BYTE_ADJ_EMPTY2,
     _byte_min_gap=BYTE_MIN_EMPTY_RUN,
+    _byte_single_gap=BYTE_SINGLE_GAP,
     _col_bits_0_6=COL_BITS_0_6,
 ):
     """Grandmaster v4 board evaluation: unkillable shields + combo/ammo + libtask.so defenses."""
@@ -1590,6 +1600,8 @@ def eval_board(
         score -= weights.pen_no_1x5
         if e4h == 0:
             score -= weights.pen_no_1x4
+    elif fit_1x5 == 1:
+        score -= weights.pen_one_5line
     else:
         score += (fit_1x5 if fit_1x5 < 10 else 10) * weights.bonus_5line
 
@@ -1597,6 +1609,8 @@ def eval_board(
         score -= weights.pen_no_5x1
         if e4v == 0:
             score -= weights.pen_no_4x1
+    elif fit_5x1 == 1:
+        score -= weights.pen_one_5line
     else:
         score += (fit_5x1 if fit_5x1 < 10 else 10) * weights.bonus_5line
 
@@ -1689,12 +1703,13 @@ def eval_board(
     score += weights.bonus_center_4x4 * (empty & _center_4x4).bit_count()
 
     # Actionable ammo evaluation & LimitHighCombo (minGap >= 5) defense via O(1) 256-entry LUTs
-    board_safe = fit_3x3 >= 2 and fit_1x5 >= 1 and fit_5x1 >= 1
+    board_safe = fit_3x3 >= 1 and fit_1x5 >= 1 and fit_5x1 >= 1
     check_gap = streak >= 3 and weights.pen_min_gap_5 > 0.0
     if board_safe or check_gap:
         n7 = 0
         n6_adj = 0
         n6_sep = 0
+        n5_adj = 0
         min_row_gap = 9
         min_col_gap = 9
         for shift in (0, 8, 16, 24, 32, 40, 48, 56):
@@ -1712,6 +1727,8 @@ def eval_board(
                         n6_adj += 1
                     else:
                         n6_sep += 1
+                elif rc == 5 and streak >= 3 and _byte_single_gap[row_bits]:
+                    n5_adj += 1
 
         for c in range(8):
             col_x = (b >> c) & 0x0101010101010101
@@ -1729,11 +1746,13 @@ def eval_board(
                         n6_adj += 1
                     else:
                         n6_sep += 1
+                elif cc == 5 and streak >= 3 and _byte_single_gap[col_bits]:
+                    n5_adj += 1
 
         if check_gap and min_row_gap >= 5 and min_col_gap >= 5:
             score -= weights.pen_min_gap_5
 
-        if board_safe and (n7 or n6_adj or n6_sep):
+        if board_safe and (n7 or n6_adj or n6_sep or n5_adj):
             rem = 4
             take7 = n7 if n7 < rem else rem
             ammo = take7 * weights.ammo_7_bonus
@@ -1745,6 +1764,10 @@ def eval_board(
                 if rem > 0:
                     take6s = n6_sep if n6_sep < rem else rem
                     ammo += take6s * weights.ammo_6_split_bonus
+                    rem -= take6s
+                    if rem > 0 and n5_adj > 0:
+                        take5a = n5_adj if n5_adj < rem else rem
+                        ammo += take5a * weights.ammo_5_adj_bonus
 
             if streak == 0:
                 mult = 1.0
