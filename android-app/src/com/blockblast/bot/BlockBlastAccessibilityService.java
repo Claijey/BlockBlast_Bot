@@ -857,18 +857,19 @@ public class BlockBlastAccessibilityService extends AccessibilityService {
                     BoardVision.readBoardDetailed(curr.pixels, curr.w, curr.h, cal);
 
             boolean still = (mad < (requireTrayStable ? 2.4 : 2.8));
+            boolean cleanBoard = (boardRes.contaminatedCells == 0);
             lastFrame = curr;
             lastVis = true;
             lastBoard = boardRes;
 
-            if (still) {
+            if (still && cleanBoard) {
                 stableStreak++;
                 if (stableStreak >= requiredStablePairs) {
                     return new StableFrame(curr, cal, true, boardRes, true);
                 }
             } else {
                 stableStreak = 0;
-                setPhase(displayPhase, String.format(Locale.US, "%s (mad=%.1f)", label, mad));
+                setPhase(displayPhase, String.format(Locale.US, "%s (mad=%.1f c=%d)", label, mad, boardRes.contaminatedCells));
             }
         }
         return new StableFrame(lastFrame, cal, lastVis, lastBoard, false);
@@ -1135,13 +1136,14 @@ public class BlockBlastAccessibilityService extends AccessibilityService {
 
                 long board = sf.boardRes.board;
                 int occStart = Long.bitCount(board);
+                boolean highScoreRegime = (estScore >= 2000L || roundsDone >= 25);
 
-                // --- 3. SOLVING (v4 Unified Engine) ---
+                // --- 3. SOLVING (v6.0 7M-Proven Engine) ---
                 setPhase(BotState.Phase.SOLVING,
                         String.format(Locale.US, "R%d • occ=%d C%d taş=%d", roundsDone, occStart, combo, pieces.size()));
                 long t0 = SystemClock.elapsedRealtime();
                 BlockBlastSolver.SolveResult solved =
-                        BlockBlastSolver.solveRound(board, pieces, combo, movesSinceClear);
+                        BlockBlastSolver.solveRound(board, pieces, combo, movesSinceClear, highScoreRegime);
                 List<BlockBlastSolver.PlanStep> plan = solved.plan;
                 long solveMs = SystemClock.elapsedRealtime() - t0;
 
@@ -1175,16 +1177,13 @@ public class BlockBlastAccessibilityService extends AccessibilityService {
                 BotState.log(String.format(Locale.US, "R%03d [%s] | occ=%d C%d m%d | %dms | %s",
                         roundsDone, prof.label, occStart, combo, movesSinceClear, solveMs, planDesc.toString()));
 
-                // --- 4. DRAGGING + SMART BATCH / CLOSED-LOOP VERIFICATION ---
+                // --- 4. STEP-BY-STEP DRAGGING + FAST 1-FRAME VERIFICATION (zero blind-batch desync) ---
                 long liveBoard = board;
                 int remainingPiecesInTray = pieces.size();
                 boolean replanned = false;
                 final int preRoundCombo = combo;
                 final int preRoundMsc = movesSinceClear;
-                boolean batchMode = cal.dragCalibrated
-                        && verifyFails == 0
-                        && plan.size() > 1
-                        && syncMonitor.canBatchRound(board, combo);
+                boolean batchMode = false;
 
                 for (int i = 0; i < plan.size(); i++) {
                     if (stopRequested) return "Kullanıcı durdurdu";
@@ -1255,7 +1254,7 @@ public class BlockBlastAccessibilityService extends AccessibilityService {
                                 && BoardVision.isBoardVisible(f1.pixels, f1.w, f1.h, cal)) {
                             BoardVision.BoardReadResult br1 =
                                     BoardVision.readBoardDetailed(f1.pixels, f1.w, f1.h, cal);
-                            if (br1.board == st.boardAfter) {
+                            if (br1.contaminatedCells == 0 && br1.board == st.boardAfter) {
                                 List<BlockBlastSolver.Piece> vp1 =
                                         BoardVision.readTray(f1.pixels, f1.w, f1.h, cal, false);
                                 if (!isPieceStillInTray(vp1, pc, cal.cellSize)) {

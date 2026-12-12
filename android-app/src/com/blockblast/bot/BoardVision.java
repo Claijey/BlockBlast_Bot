@@ -25,17 +25,15 @@ public final class BoardVision {
 
     public static final class BoardReadResult {
         public final long board;
+        public final int contaminatedCells;
         public final int flatCount;
-        public final float emptyR;
-        public final float emptyG;
-        public final float emptyB;
+        public final double maxInnerStd;
 
-        public BoardReadResult(long board, int flatCount, float emptyR, float emptyG, float emptyB) {
+        public BoardReadResult(long board, int contaminatedCells, int flatCount, double maxInnerStd) {
             this.board = board;
+            this.contaminatedCells = contaminatedCells;
             this.flatCount = flatCount;
-            this.emptyR = emptyR;
-            this.emptyG = emptyG;
-            this.emptyB = emptyB;
+            this.maxInnerStd = maxInnerStd;
         }
     }
 
@@ -199,10 +197,15 @@ public final class BoardVision {
         return ScreenState.OVERLAY_OR_MENU;
     }
 
-    /** Resolution-scaled, monochrome-fever-safe, palette-agnostic 8x8 board reader. */
+    /**
+     * Resolution-scaled, monochrome-fever-safe, palette-agnostic 8x8 board reader
+     * with Claijey's 4-quadrant coverage & contaminatedCells floating-text/particle filter.
+     */
     public static BoardReadResult readBoardDetailed(int[] pixels, int w, int h, DeviceCalibration cal) {
         double cs = cal.cellSize;
         int midR = Math.max(4, (int) Math.round(cs * 0.113));
+        int innerR = Math.max(6, (int) Math.round(cs * 0.18));
+        int quadR = Math.max(8, (int) Math.round(cs * 0.24));
         int bevUp = Math.max(6, (int) Math.round(cs * 0.151));
         int bevDn = Math.max(12, (int) Math.round(cs * 0.317));
         int bevX = Math.max(8, (int) Math.round(cs * 0.226));
@@ -211,8 +214,10 @@ public final class BoardVision {
         float[] midRVal = new float[64];
         float[] midGVal = new float[64];
         float[] midBVal = new float[64];
+        float[] innerStd = new float[64];
         float[] bevelStd = new float[64];
         float[] wideStd = new float[64];
+        double maxInnerStd = 0.0;
 
         for (int r = 0; r < 8; r++) {
             int ry = cal.rowY[r];
@@ -220,7 +225,6 @@ public final class BoardVision {
                 int cx = cal.colX[c];
                 int idx = r * 8 + c;
 
-                // Center mean RGB
                 int y0 = Math.max(0, ry - midR), y1 = Math.min(h, ry + midR);
                 int x0 = Math.max(0, cx - midR), x1 = Math.min(w, cx + midR);
                 double sr = 0, sg = 0, sb = 0;
@@ -239,6 +243,8 @@ public final class BoardVision {
                 midGVal[idx] = (float) (sg / Math.max(1, cnt));
                 midBVal[idx] = (float) (sb / Math.max(1, cnt));
 
+                innerStd[idx] = patchRgbStdSum(pixels, w, h, ry - innerR, ry + innerR, cx - innerR, cx + innerR);
+                if (innerStd[idx] > maxInnerStd) maxInnerStd = innerStd[idx];
                 bevelStd[idx] = patchRgbStdSum(pixels, w, h, ry - bevUp, ry + bevDn, cx - bevX, cx + bevX);
                 wideStd[idx] = patchRgbStdSum(pixels, w, h, ry - wideR, ry + wideR, cx - wideR, cx + wideR);
             }
@@ -247,16 +253,16 @@ public final class BoardVision {
         int[] cands = new int[64];
         int candCnt = 0;
         for (int i = 0; i < 64; i++) {
-            if (bevelStd[i] < 15.0f) cands[candCnt++] = i;
+            if (bevelStd[i] < 15.0f && innerStd[i] < 14.0f) cands[candCnt++] = i;
         }
         if (candCnt == 0) {
             for (int i = 0; i < 64; i++) {
-                if (bevelStd[i] < 26.0f) cands[candCnt++] = i;
+                if (bevelStd[i] < 26.0f && innerStd[i] < 22.0f) cands[candCnt++] = i;
             }
         }
 
+        int contaminatedCells = 0;
         if (candCnt > 0) {
-            // Exclude flat-center blocks using wider edge-reaching std
             float minWide = Float.MAX_VALUE;
             for (int i = 0; i < candCnt; i++) {
                 if (wideStd[cands[i]] < minWide) minWide = wideStd[cands[i]];
@@ -271,7 +277,6 @@ public final class BoardVision {
                 cleanCnt = candCnt;
             }
 
-            // Guard against monochrome fever boards (>50% same-color flat blocks): empty cells are darkest
             float minLuma = Float.MAX_VALUE, maxLuma = -Float.MAX_VALUE;
             for (int i = 0; i < cleanCnt; i++) {
                 int idx = clean[i];
@@ -308,24 +313,77 @@ public final class BoardVision {
             float emptyG = gs[cleanCnt / 2];
             float emptyB = bs[cleanCnt / 2];
 
+            // 4-quadrant coverage & floating combo-text contamination detection
             long board = 0L;
-            for (int i = 0; i < 64; i++) {
-                float d = Math.abs(midRVal[i] - emptyR)
-                        + Math.abs(midGVal[i] - emptyG)
-                        + Math.abs(midBVal[i] - emptyB);
-                if (d > 26.0f) {
-                    board |= (1L << i);
+            long[] qSumR = new long[4];
+            long[] qSumG = new long[4];
+            long[] qSumB = new long[4];
+            int[] qCnt = new int[4];
+            for (int r = 0; r < 8; r++) {
+                int ry = cal.rowY[r];
+                for (int c = 0; c < 8; c++) {
+                    int cx = cal.colX[c];
+                    int idx = r * 8 + c;
+                    Arrays.fill(qSumR, 0L);
+                    Arrays.fill(qSumG, 0L);
+                    Arrays.fill(qSumB, 0L);
+                    Arrays.fill(qCnt, 0);
+                    int nonEmptyPx = 0;
+                    int totalPx = 0;
+                    for (int dy = -quadR; dy < quadR; dy += 2) {
+                        int py = ry + dy;
+                        if (py < 0 || py >= h) continue;
+                        int off = py * w;
+                        int qRow = (dy < 0) ? 0 : 2;
+                        for (int dx = -quadR; dx < quadR; dx += 2) {
+                            int px = cx + dx;
+                            if (px < 0 || px >= w) continue;
+                            int p = pixels[off + px];
+                            int pr = (p >> 16) & 0xFF;
+                            int pg = (p >> 8) & 0xFF;
+                            int pb = p & 0xFF;
+                            float l1 = Math.abs(pr - emptyR) + Math.abs(pg - emptyG) + Math.abs(pb - emptyB);
+                            if (l1 > 26.0f) nonEmptyPx++;
+                            totalPx++;
+                            int qi = qRow + ((dx < 0) ? 0 : 1);
+                            qSumR[qi] += pr;
+                            qSumG[qi] += pg;
+                            qSumB[qi] += pb;
+                            qCnt[qi]++;
+                        }
+                    }
+                    double diffCov = (totalPx > 0) ? ((double) nonEmptyPx / totalPx) : 0.0;
+                    float meanDiff = Math.abs(midRVal[idx] - emptyR)
+                            + Math.abs(midGVal[idx] - emptyG)
+                            + Math.abs(midBVal[idx] - emptyB);
+                    int nonEmptyQuads = 0;
+                    for (int qi = 0; qi < 4; qi++) {
+                        if (qCnt[qi] == 0) continue;
+                        double qDiff = Math.abs((double) qSumR[qi] / qCnt[qi] - emptyR)
+                                + Math.abs((double) qSumG[qi] / qCnt[qi] - emptyG)
+                                + Math.abs((double) qSumB[qi] / qCnt[qi] - emptyB);
+                        if (qDiff > 24.0) nonEmptyQuads++;
+                    }
+                    boolean partialOverlay = (diffCov >= 0.10 && diffCov < 0.78);
+                    boolean sharpTextOverlay = (innerStd[idx] > 48.0f);
+                    if (partialOverlay || sharpTextOverlay) {
+                        contaminatedCells++;
+                    }
+                    boolean highContrastFake = (innerStd[idx] > 55.0f && diffCov < 0.92);
+                    if (diffCov >= 0.78 && meanDiff > 24.0f && nonEmptyQuads >= 3 && !highContrastFake) {
+                        board |= (1L << idx);
+                    }
                 }
             }
-            return new BoardReadResult(board, cleanCnt, emptyR, emptyG, emptyB);
+            return new BoardReadResult(board, contaminatedCells, cleanCnt, maxInnerStd);
         }
 
-        // Fallback if all 64 cells look occupied
         long board = 0L;
         for (int i = 0; i < 64; i++) {
+            if (innerStd[i] > 48.0f) contaminatedCells++;
             if (bevelStd[i] >= 15.0f) board |= (1L << i);
         }
-        return new BoardReadResult(board, 0, 0f, 0f, 0f);
+        return new BoardReadResult(board, contaminatedCells, 0, maxInnerStd);
     }
 
     /** Multi-palette, resolution-scaled tray piece detector with 62-shape validation. */
