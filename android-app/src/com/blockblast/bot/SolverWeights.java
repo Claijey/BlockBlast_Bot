@@ -1,8 +1,8 @@
 package com.blockblast.bot;
 
 /**
- * Auto-generated from weights_v5_best.json (stage3_2000r gen 64) by JavaMarathonTrainer.
- * Single source of truth for BlockBlastSolver v5 evaluation weights.
+ * Auto-generated from weights_v5_1.json by tools/export_weights_java.py.
+ * Single source of truth for BlockBlastSolver v4 evaluation weights.
  */
 public final class SolverWeights {
     private SolverWeights() {}
@@ -40,7 +40,7 @@ public final class SolverWeights {
     public static final double PEN_DEAD_END = 28.0526442326;
     public static final double BONUS_CENTER_4X4 = 4.9089122953;
     public static final double LINE_BASE = 26.7495218703;
-    public static final double LINE_MULTI = 101.4423481814;
+    public static final double LINE_MULTI = 260.0000000000;
     public static final double ALL_CLEAR_LOW_COMBO_BONUS = 573.6953288791;
     public static final double COMBO_BREAK_BASE = 339.8806531683;
     public static final double COMBO_BREAK_LOG = 250.7742345242;
@@ -58,7 +58,7 @@ public final class SolverWeights {
     public static final double PEN_NO_1X4 = 180.0944333569;
     public static final double PEN_NO_4X1 = 322.3609465085;
     public static final double PEN_MIN_GAP_5 = 191.6398681642;
-    public static final double PEN_MULTI_CLEAR_SPLIT = 15.1485464465;
+    public static final double PEN_MULTI_CLEAR_SPLIT = 55.0000000000;
     public static final double PEN_ONE_5LINE = 5.7003325487;
     public static final double AMMO_5_ADJ_BONUS = 37.0477523410;
 }

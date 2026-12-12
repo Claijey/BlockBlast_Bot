@@ -1179,6 +1179,8 @@ public class BlockBlastAccessibilityService extends AccessibilityService {
                 long liveBoard = board;
                 int remainingPiecesInTray = pieces.size();
                 boolean replanned = false;
+                final int preRoundCombo = combo;
+                final int preRoundMsc = movesSinceClear;
                 boolean batchMode = cal.dragCalibrated
                         && verifyFails == 0
                         && plan.size() > 1
@@ -1221,10 +1223,10 @@ public class BlockBlastAccessibilityService extends AccessibilityService {
                     boolean isLastPlanStep = (i == plan.size() - 1);
                     boolean expectClear = (st.lines > 0);
 
-                    // Fast batch mode: skip intermediate takeScreenshot() on safe calibrated boards!
-                    if (batchMode && !isLastPlanStep) {
-                        long waitMs = expectClear ? prof.postClearSleepMs : prof.interMoveSleepMs;
-                        if (!sleepInterruptible(waitMs)) {
+                    // Fast batch mode: only skip intermediate takeScreenshot() on non-clearing moves!
+                    // Always verify after any line clear so clear animations never cause bounces or combo desync.
+                    if (batchMode && !isLastPlanStep && !expectClear) {
+                        if (!sleepInterruptible(prof.interMoveSleepMs)) {
                             return "Kullanıcı durdurdu";
                         }
                         liveBoard = st.boardAfter;
@@ -1331,6 +1333,11 @@ public class BlockBlastAccessibilityService extends AccessibilityService {
 
                     if (bounced || !synced) {
                         verifyFails++;
+                        if (batchMode && i > 0) {
+                            // Roll back speculative batch combo counters on mismatch to prevent combo hallucination
+                            combo = preRoundCombo;
+                            movesSinceClear = preRoundMsc;
+                        }
                         if (bounced) {
                             if (!cal.dragCalibrated) {
                                 uncalBounceIdx = (uncalBounceIdx + 1) % probeScales.length;
