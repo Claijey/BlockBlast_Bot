@@ -501,6 +501,7 @@ public class BlockBlastAccessibilityService extends AccessibilityService {
         try {
             LayoutInflater inflater = LayoutInflater.from(this);
             overlayView = inflater.inflate(R.layout.overlay_mini, null);
+            UiFonts.applyTree(this, overlayView);
 
             overlayParams = new WindowManager.LayoutParams(
                     WindowManager.LayoutParams.WRAP_CONTENT,
@@ -594,7 +595,7 @@ public class BlockBlastAccessibilityService extends AccessibilityService {
         TextView tv = tvMiniTimer;
         if (tv == null) return;
         tv.setText(BotState.getFormattedElapsedTime());
-        tv.setTextColor(Color.parseColor(BotState.isRunning() ? "#4ADE80" : "#94A3B8"));
+        tv.setTextColor(Color.parseColor(BotState.isRunning() ? "#E8EAED" : "#9AA0A6"));
     }
 
     private void refreshOverlayUi() {
@@ -602,7 +603,7 @@ public class BlockBlastAccessibilityService extends AccessibilityService {
         boolean running = BotState.isRunning();
         BotState.Phase p = BotState.getPhase();
         if (tvMiniInfo != null) {
-            tvMiniInfo.setText(String.format(Locale.US, "BB v4 • R%d C%d • %d",
+            tvMiniInfo.setText(String.format(Locale.US, "R%d · C%d · %d",
                     BotState.getRound(), BotState.getCombo(), BotState.getEstScore()));
         }
         updateOverlayTimerOnly();
@@ -613,18 +614,16 @@ public class BlockBlastAccessibilityService extends AccessibilityService {
         if (tvMiniPhase != null) {
             tvMiniPhase.setText(BotState.getPhaseLine());
             if (p == BotState.Phase.STOPPED) {
-                tvMiniPhase.setTextColor(Color.parseColor("#F87171"));
-            } else if (p == BotState.Phase.REPLANNING) {
-                tvMiniPhase.setTextColor(Color.parseColor("#FBBF24"));
+                tvMiniPhase.setTextColor(Color.parseColor("#F28B82"));
             } else if (running) {
-                tvMiniPhase.setTextColor(Color.parseColor("#4ADE80"));
+                tvMiniPhase.setTextColor(Color.parseColor("#81C995"));
             } else {
-                tvMiniPhase.setTextColor(Color.parseColor("#38BDF8"));
+                tvMiniPhase.setTextColor(Color.parseColor("#9AA0A6"));
             }
         }
         if (btnMiniToggle != null) {
             btnMiniToggle.setBackgroundResource(running ? R.drawable.bg_toggle_on : R.drawable.bg_toggle_off);
-            btnMiniToggle.setText(running ? "● ON  •  Durdur" : "○ OFF  •  Başlat");
+            btnMiniToggle.setText(running ? R.string.btn_mini_on : R.string.btn_mini_off);
         }
     }
 

@@ -1,16 +1,16 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="app_name">Block Blast Bot</string>
-    <string name="accessibility_service_desc">Block Blast tahtasını okuyup otomatik blok yerleştirmek için ekran görüntüsü ve dokunma hareketleri izni gerekir.</string>
-    <string name="btn_toggle_on">●  ON  •  Çalışıyor (Kapat)</string>
-    <string name="btn_toggle_off">○  OFF  •  Botu Aç</string>
-    <string name="btn_mini_on">● ON</string>
-    <string name="btn_mini_off">○ OFF</string>
-    <string name="btn_enable_accessibility">Erişilebilirlik Ayarlarını Aç</string>
-    <string name="btn_overlay_show">Yüzen Popup Pencereyi Aç</string>
-    <string name="btn_overlay_hide">Yüzen Popup Pencereyi Kapat</string>
+    <string name="app_name">Block Blast</string>
+    <string name="accessibility_service_desc">Block Blast tahtasını okuyup otomatik blok yerleştirmek için erişilebilirlik izni gerekir.</string>
+    <string name="btn_toggle_on">Durdur</string>
+    <string name="btn_toggle_off">Başlat</string>
+    <string name="btn_mini_on">Durdur</string>
+    <string name="btn_mini_off">Başlat</string>
+    <string name="btn_enable_accessibility">Erişilebilirlik İzni</string>
+    <string name="btn_overlay_show">Yüzen Pencereyi Aç</string>
+    <string name="btn_overlay_hide">Yüzen Pencereyi Gizle</string>
     <string name="status_ready">Hazır</string>
-    <string name="status_running">Çalışıyor</string>
-    <string name="status_stopped">Durduruldu</string>
-    <string name="status_no_service">Erişilebilirlik İzni Gerekli</string>
+    <string name="status_running">Aktif</string>
+    <string name="status_stopped">Durdu</string>
+    <string name="status_no_service">İzin Gerekli</string>
 </resources>

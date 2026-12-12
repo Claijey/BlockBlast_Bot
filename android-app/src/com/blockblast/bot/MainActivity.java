@@ -66,6 +66,7 @@ public class MainActivity extends Activity implements BotState.Listener {
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
         setContentView(R.layout.activity_main);
+        UiFonts.applyTree(this, findViewById(R.id.mainRoot));
 
         File logDir = getExternalFilesDir(null);
         if (logDir == null) logDir = getFilesDir();
@@ -270,7 +271,7 @@ public class MainActivity extends Activity implements BotState.Listener {
     private void updateMainTimerOnly() {
         if (tvMainTimer == null) return;
         tvMainTimer.setText(BotState.getFormattedElapsedTime());
-        tvMainTimer.setTextColor(Color.parseColor(BotState.isRunning() ? "#4ADE80" : "#94A3B8"));
+        tvMainTimer.setTextColor(Color.parseColor(BotState.isRunning() ? "#E8EAED" : "#9AA0A6"));
     }
 
     @Override
@@ -291,13 +292,12 @@ public class MainActivity extends Activity implements BotState.Listener {
         if (!connected) {
             if (enabledInSettings) {
                 tvPermissionMessage.setText(
-                        "Erişilebilirlik ayarda açık görünüyor ancak HyperOS arka planda servisi kapattı. "
-                                + "Önce aşağıdan Pil Kısıtlamasını kaldırın, sonra Erişilebilirlikten kapatıp tekrar açın.");
-                tvPermissionMessage.setTextColor(Color.parseColor("#FB923C"));
+                        "Servis arka planda kapatılmış. Erişilebilirlikten kapatıp tekrar açın.");
+                tvPermissionMessage.setTextColor(Color.parseColor("#F28B82"));
             } else {
                 tvPermissionMessage.setText(
-                        "Botun ekranı okuyup blok yerleştirmesi ve yüzen popup açması için Erişilebilirlik iznini açın.");
-                tvPermissionMessage.setTextColor(Color.parseColor("#FBBF24"));
+                        "Devam etmek için Erişilebilirlik iznini açın.");
+                tvPermissionMessage.setTextColor(Color.parseColor("#E8EAED"));
             }
         }
 
@@ -306,36 +306,33 @@ public class MainActivity extends Activity implements BotState.Listener {
         }
 
         btnToggleBot.setEnabled(connected);
-        btnToggleBot.setAlpha(connected ? 1.0f : 0.45f);
+        btnToggleBot.setAlpha(connected ? 1.0f : 0.40f);
         btnToggleBot.setBackgroundResource(running ? R.drawable.bg_toggle_on : R.drawable.bg_toggle_off);
         btnToggleBot.setText(running ? R.string.btn_toggle_on : R.string.btn_toggle_off);
 
         btnToggleOverlay.setEnabled(connected);
-        btnToggleOverlay.setAlpha(connected ? 1.0f : 0.45f);
+        btnToggleOverlay.setAlpha(connected ? 1.0f : 0.40f);
         btnToggleOverlay.setText(overlayOn ? R.string.btn_overlay_hide : R.string.btn_overlay_show);
 
         if (!connected) {
-            tvStatus.setText(enabledInSettings ? "REBIND" : "NO SERVICE");
-            tvStatus.setTextColor(Color.parseColor(enabledInSettings ? "#FB923C" : "#FBBF24"));
+            tvStatus.setText(enabledInSettings ? "Yeniden Bağla" : "İzin Gerekli");
+            tvStatus.setTextColor(Color.parseColor("#9AA0A6"));
             tvPhaseDetail.setText(enabledInSettings
-                    ? "STOPPED: Ayarlardan servisi kapatıp tekrar açın"
-                    : "STOPPED: Erişilebilirlik izni gerekli");
-            tvPhaseDetail.setTextColor(Color.parseColor(enabledInSettings ? "#FB923C" : "#FBBF24"));
+                    ? "Erişilebilirlikten servisi kapatıp açın"
+                    : "Erişilebilirlik izni gerekli");
+            tvPhaseDetail.setTextColor(Color.parseColor("#9AA0A6"));
         } else {
-            tvStatus.setText(running ? "ON • " + phase.name() : "OFF");
+            tvStatus.setText(running ? "Aktif" : "Hazır");
             tvPhaseDetail.setText(BotState.getPhaseLine());
             if (phase == BotState.Phase.STOPPED) {
-                tvStatus.setTextColor(Color.parseColor("#F87171"));
-                tvPhaseDetail.setTextColor(Color.parseColor("#F87171"));
-            } else if (phase == BotState.Phase.REPLANNING) {
-                tvStatus.setTextColor(Color.parseColor("#FBBF24"));
-                tvPhaseDetail.setTextColor(Color.parseColor("#FBBF24"));
+                tvStatus.setTextColor(Color.parseColor("#F28B82"));
+                tvPhaseDetail.setTextColor(Color.parseColor("#F28B82"));
             } else if (running) {
-                tvStatus.setTextColor(Color.parseColor("#4ADE80"));
-                tvPhaseDetail.setTextColor(Color.parseColor("#38BDF8"));
+                tvStatus.setTextColor(Color.parseColor("#81C995"));
+                tvPhaseDetail.setTextColor(Color.parseColor("#9AA0A6"));
             } else {
-                tvStatus.setTextColor(Color.parseColor("#E2E8F0"));
-                tvPhaseDetail.setTextColor(Color.parseColor("#94A3B8"));
+                tvStatus.setTextColor(Color.parseColor("#E8EAED"));
+                tvPhaseDetail.setTextColor(Color.parseColor("#9AA0A6"));
             }
         }
 
@@ -351,10 +348,10 @@ public class MainActivity extends Activity implements BotState.Listener {
         tvOcc.setText(BotState.getBoardOcc() + "/64");
 
         if (btnSpeedProfile != null) {
-            btnSpeedProfile.setText("Hız: " + BotState.getSpeedProfileLabel());
+            btnSpeedProfile.setText(BotState.getSpeedProfileLabel());
         }
         if (tvCalStatus != null) {
-            tvCalStatus.setText("Kalibrasyon: " + BotState.getCalibrationSummary());
+            tvCalStatus.setText(BotState.getCalibrationSummary());
         }
 
         tvLog.setText(BotState.getLogText());

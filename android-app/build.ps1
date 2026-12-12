@@ -46,7 +46,7 @@ $ClassFiles = Get-ChildItem -Path build\obj -Filter "*.class" -Recurse | Select-
 & $D8 --min-api 30 --output build\dex --lib $PlatformJar $ClassFiles
 
 Write-Host "=== [5/7] Packaging unsigned APK (aapt) ==="
-& $Aapt package -f -M AndroidManifest.xml -S res -I $PlatformJar -F build\apk\BlockBlastBot.unsigned.apk
+& $Aapt package -f -M AndroidManifest.xml -S res -A assets -I $PlatformJar -F build\apk\BlockBlastBot.unsigned.apk
 Push-Location build\dex
 & $Aapt add (Join-Path $ProjectDir "build\apk\BlockBlastBot.unsigned.apk") classes.dex
 Pop-Location

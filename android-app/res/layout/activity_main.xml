@@ -1,18 +1,19 @@
 <?xml version="1.0" encoding="utf-8"?>
 <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@+id/mainRoot"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
-    android:background="#0F172A"
+    android:background="#111318"
     android:orientation="vertical"
-    android:padding="10dp">
+    android:padding="16dp">
 
-    <!-- Header: Title + State Badge -->
+    <!-- Minimal Google-style Header -->
     <LinearLayout
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
         android:gravity="center_vertical"
         android:orientation="horizontal"
-        android:paddingBottom="6dp">
+        android:paddingBottom="14dp">
 
         <TextView
             android:layout_width="0dp"
@@ -20,146 +21,122 @@
             android:layout_weight="1"
             android:ellipsize="end"
             android:maxLines="1"
-            android:text="Block Blast Bot v4.3"
-            android:textColor="#F8FAFC"
-            android:textSize="14.5sp"
+            android:text="Block Blast"
+            android:textColor="#E8EAED"
+            android:textSize="18sp"
             android:textStyle="bold" />
 
         <TextView
             android:id="@+id/tvMainTimer"
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
-            android:layout_marginRight="6dp"
-            android:fontFamily="monospace"
+            android:layout_marginRight="10dp"
             android:text="00:00"
-            android:textColor="#94A3B8"
-            android:textSize="11sp"
-            android:textStyle="bold" />
+            android:textColor="#9AA0A6"
+            android:textSize="12sp" />
 
         <TextView
             android:id="@+id/tvStatus"
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
             android:background="@drawable/bg_status_pill"
-            android:paddingLeft="8dp"
-            android:paddingTop="3dp"
-            android:paddingRight="8dp"
-            android:paddingBottom="3dp"
-            android:text="OFF"
-            android:textColor="#E2E8F0"
-            android:textSize="10sp"
-            android:textStyle="bold" />
+            android:paddingLeft="10dp"
+            android:paddingTop="4dp"
+            android:paddingRight="10dp"
+            android:paddingBottom="4dp"
+            android:text="Hazır"
+            android:textColor="#E8EAED"
+            android:textSize="11sp" />
     </LinearLayout>
 
-    <!-- Single-line live diagnostic status bar -->
-    <TextView
-        android:id="@+id/tvPhaseDetail"
-        android:layout_width="match_parent"
-        android:layout_height="wrap_content"
-        android:layout_marginBottom="8dp"
-        android:background="@drawable/bg_card"
-        android:ellipsize="end"
-        android:fontFamily="monospace"
-        android:maxLines="1"
-        android:paddingLeft="8dp"
-        android:paddingTop="5dp"
-        android:paddingRight="8dp"
-        android:paddingBottom="5dp"
-        android:text="IDLE • Hazır"
-        android:textColor="#38BDF8"
-        android:textSize="10sp" />
-
-    <!-- Accessibility Permission / Recovery Banner -->
+    <!-- Accessibility Permission Banner (auto-hides once granted) -->
     <LinearLayout
         android:id="@+id/permissionBanner"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:layout_marginBottom="8dp"
+        android:layout_marginBottom="12dp"
         android:background="@drawable/bg_card"
         android:orientation="vertical"
-        android:padding="8dp"
+        android:padding="14dp"
         android:visibility="gone">
 
         <TextView
             android:id="@+id/tvPermissionMessage"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:text="Botun ekranı okuyup blok yerleştirmesi için Erişilebilirlik iznini açın."
-            android:textColor="#FBBF24"
-            android:textSize="11sp" />
+            android:text="Devam etmek için Erişilebilirlik iznini açın."
+            android:textColor="#E8EAED"
+            android:textSize="12sp" />
 
         <Button
             android:id="@+id/btnEnableAccessibility"
             android:layout_width="match_parent"
-            android:layout_height="34dp"
-            android:layout_marginTop="6dp"
+            android:layout_height="38dp"
+            android:layout_marginTop="10dp"
             android:background="@drawable/bg_btn_secondary"
             android:text="@string/btn_enable_accessibility"
             android:textAllCaps="false"
-            android:textColor="#38BDF8"
-            android:textSize="12sp"
-            android:textStyle="bold" />
+            android:textColor="#8AB4F8"
+            android:textSize="12.5sp" />
     </LinearLayout>
 
-    <!-- HyperOS Background Protection Banner (auto-hides once battery optimization is ignored) -->
+    <!-- Battery / Autostart Banner (auto-hides once unrestricted) -->
     <LinearLayout
         android:id="@+id/hyperOsBanner"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:layout_marginBottom="8dp"
+        android:layout_marginBottom="12dp"
         android:background="@drawable/bg_card"
         android:orientation="vertical"
-        android:padding="8dp"
+        android:padding="14dp"
         android:visibility="gone">
 
         <TextView
             android:id="@+id/tvHyperOsMessage"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:text="HyperOS'un erişilebilirlik servisini kapatmaması için pil kısıtlamasını kaldırın ve Otomatik Başlatma'yı açın."
-            android:textColor="#93C5FD"
-            android:textSize="10.5sp" />
+            android:text="Arka planda kesintisiz çalışma için pil kısıtlamasını kaldırın."
+            android:textColor="#9AA0A6"
+            android:textSize="11.5sp" />
 
         <LinearLayout
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:layout_marginTop="6dp"
+            android:layout_marginTop="10dp"
             android:orientation="horizontal">
 
             <Button
                 android:id="@+id/btnBatteryUnrestricted"
                 android:layout_width="0dp"
-                android:layout_height="32dp"
+                android:layout_height="36dp"
                 android:layout_weight="1"
                 android:background="@drawable/bg_btn_secondary"
-                android:text="Pil Kısıtlamasını Kaldır"
+                android:text="Pil İzni"
                 android:textAllCaps="false"
-                android:textColor="#4ADE80"
-                android:textSize="11sp"
-                android:textStyle="bold" />
+                android:textColor="#E8EAED"
+                android:textSize="12sp" />
 
             <Button
                 android:id="@+id/btnAutostartSettings"
                 android:layout_width="0dp"
-                android:layout_height="32dp"
-                android:layout_marginLeft="6dp"
+                android:layout_height="36dp"
+                android:layout_marginLeft="8dp"
                 android:layout_weight="1"
                 android:background="@drawable/bg_btn_secondary"
                 android:text="Otomatik Başlatma"
                 android:textAllCaps="false"
-                android:textColor="#38BDF8"
-                android:textSize="11sp"
-                android:textStyle="bold" />
+                android:textColor="#E8EAED"
+                android:textSize="12sp" />
         </LinearLayout>
     </LinearLayout>
 
-    <!-- Main Control Card: ON/OFF Toggle + Floating Popup Toggle -->
+    <!-- Primary Control Card -->
     <LinearLayout
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
         android:background="@drawable/bg_card"
         android:orientation="vertical"
-        android:padding="9dp">
+        android:padding="14dp">
 
         <Button
             android:id="@+id/btnToggleBot"
@@ -168,75 +145,82 @@
             android:background="@drawable/bg_toggle_off"
             android:text="@string/btn_toggle_off"
             android:textAllCaps="false"
-            android:textColor="#FFFFFF"
+            android:textColor="#111318"
             android:textSize="14sp"
             android:textStyle="bold" />
 
         <Button
             android:id="@+id/btnToggleOverlay"
             android:layout_width="match_parent"
-            android:layout_height="34dp"
-            android:layout_marginTop="7dp"
+            android:layout_height="38dp"
+            android:layout_marginTop="10dp"
             android:background="@drawable/bg_btn_secondary"
             android:text="@string/btn_overlay_show"
             android:textAllCaps="false"
-            android:textColor="#CBD5E1"
-            android:textSize="11.5sp"
-            android:textStyle="bold" />
+            android:textColor="#E8EAED"
+            android:textSize="12.5sp" />
 
         <LinearLayout
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:layout_marginTop="7dp"
+            android:layout_marginTop="8dp"
             android:orientation="horizontal">
 
             <Button
                 android:id="@+id/btnSpeedProfile"
                 android:layout_width="0dp"
-                android:layout_height="30dp"
+                android:layout_height="36dp"
                 android:layout_weight="1"
                 android:background="@drawable/bg_btn_secondary"
-                android:text="Hız: Dengeli"
+                android:text="Dengeli"
                 android:textAllCaps="false"
-                android:textColor="#38BDF8"
-                android:textSize="10.5sp"
-                android:textStyle="bold" />
+                android:textColor="#E8EAED"
+                android:textSize="12sp" />
 
             <Button
                 android:id="@+id/btnRecalibrate"
                 android:layout_width="0dp"
-                android:layout_height="30dp"
-                android:layout_marginLeft="6dp"
+                android:layout_height="36dp"
+                android:layout_marginLeft="8dp"
                 android:layout_weight="1"
                 android:background="@drawable/bg_btn_secondary"
-                android:text="Yeniden Kalibre Et"
+                android:text="Kalibre Et"
                 android:textAllCaps="false"
-                android:textColor="#FBBF24"
-                android:textSize="10.5sp"
-                android:textStyle="bold" />
+                android:textColor="#9AA0A6"
+                android:textSize="12sp" />
         </LinearLayout>
 
         <TextView
             android:id="@+id/tvCalStatus"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:layout_marginTop="5dp"
+            android:layout_marginTop="10dp"
             android:ellipsize="end"
-            android:fontFamily="monospace"
             android:maxLines="1"
-            android:text="Kalibrasyon: İlk çalıştırmada otomatik"
-            android:textColor="#94A3B8"
-            android:textSize="9.5sp" />
+            android:text="Otomatik kalibrasyon hazır"
+            android:textColor="#9AA0A6"
+            android:textSize="11sp" />
+
+        <TextView
+            android:id="@+id/tvPhaseDetail"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="2dp"
+            android:ellipsize="end"
+            android:maxLines="1"
+            android:text="Hazır"
+            android:textColor="#9AA0A6"
+            android:textSize="11sp" />
     </LinearLayout>
 
-    <!-- Stats Row -->
+    <!-- Minimal Monochrome Stats Strip -->
     <LinearLayout
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:layout_marginTop="6dp"
+        android:layout_marginTop="12dp"
         android:background="@drawable/bg_card"
         android:orientation="horizontal"
-        android:padding="6dp">
+        android:padding="12dp">
 
         <LinearLayout
             android:layout_width="0dp"
@@ -247,16 +231,16 @@
             <TextView
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
-                android:text="ROUND"
-                android:textColor="#94A3B8"
-                android:textSize="9sp" />
+                android:text="Tur"
+                android:textColor="#9AA0A6"
+                android:textSize="10.5sp" />
             <TextView
                 android:id="@+id/tvRound"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
                 android:text="0"
-                android:textColor="#F8FAFC"
-                android:textSize="12.5sp"
+                android:textColor="#E8EAED"
+                android:textSize="14sp"
                 android:textStyle="bold" />
         </LinearLayout>
 
@@ -269,38 +253,38 @@
             <TextView
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
-                android:text="COMBO"
-                android:textColor="#94A3B8"
-                android:textSize="9sp" />
+                android:text="Kombo"
+                android:textColor="#9AA0A6"
+                android:textSize="10.5sp" />
             <TextView
                 android:id="@+id/tvCombo"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
                 android:text="0"
-                android:textColor="#38BDF8"
-                android:textSize="12.5sp"
+                android:textColor="#E8EAED"
+                android:textSize="14sp"
                 android:textStyle="bold" />
         </LinearLayout>
 
         <LinearLayout
             android:layout_width="0dp"
             android:layout_height="wrap_content"
-            android:layout_weight="1.2"
+            android:layout_weight="1.3"
             android:gravity="center"
             android:orientation="vertical">
             <TextView
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
-                android:text="SKOR"
-                android:textColor="#94A3B8"
-                android:textSize="9sp" />
+                android:text="Skor"
+                android:textColor="#9AA0A6"
+                android:textSize="10.5sp" />
             <TextView
                 android:id="@+id/tvScore"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
                 android:text="0"
-                android:textColor="#FBBF24"
-                android:textSize="12.5sp"
+                android:textColor="#E8EAED"
+                android:textSize="14sp"
                 android:textStyle="bold" />
         </LinearLayout>
 
@@ -313,38 +297,36 @@
             <TextView
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
-                android:text="TAHTA"
-                android:textColor="#94A3B8"
-                android:textSize="9sp" />
+                android:text="Tahta"
+                android:textColor="#9AA0A6"
+                android:textSize="10.5sp" />
             <TextView
                 android:id="@+id/tvOcc"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
                 android:text="0/64"
-                android:textColor="#A7F3D0"
-                android:textSize="12.5sp"
+                android:textColor="#E8EAED"
+                android:textSize="14sp"
                 android:textStyle="bold" />
         </LinearLayout>
     </LinearLayout>
 
-    <!-- Live Log Box -->
+    <!-- Subtle Activity Log -->
     <ScrollView
         android:id="@+id/scrollLog"
         android:layout_width="match_parent"
         android:layout_height="0dp"
-        android:layout_marginTop="6dp"
+        android:layout_marginTop="12dp"
         android:layout_weight="1"
         android:background="@drawable/bg_card"
-        android:padding="7dp">
+        android:padding="10dp">
 
         <TextView
             android:id="@+id/tvLog"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:fontFamily="monospace"
-            android:text="Hazır. Block Blast'ı açıp ON/OFF düğmesine basın."
-            android:textColor="#CBD5E1"
+            android:textColor="#9AA0A6"
             android:textSize="9.5sp" />
     </ScrollView>
-
 </LinearLayout>

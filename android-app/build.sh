@@ -52,6 +52,7 @@ echo "=== [5/7] Packaging unsigned APK (aapt) ==="
 aapt package -f \
     -M AndroidManifest.xml \
     -S res \
+    -A assets \
     -I "$ANDROID_JAR" \
     -F build/apk/BlockBlastBot.unsigned.apk
 
