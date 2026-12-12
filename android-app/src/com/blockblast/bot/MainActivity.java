@@ -3,10 +3,14 @@ package com.blockblast.bot;
 import android.app.Activity;
 import android.content.ComponentName;
 import android.content.Intent;
+import android.content.pm.PackageManager;
 import android.graphics.Color;
+import android.net.Uri;
+import android.os.Build;
 import android.os.Bundle;
 import android.os.Handler;
 import android.os.Looper;
+import android.os.PowerManager;
 import android.provider.Settings;
 import android.text.TextUtils;
 import android.view.View;
@@ -16,11 +20,15 @@ import android.widget.ScrollView;
 import android.widget.TextView;
 import android.widget.Toast;
 
+import java.io.File;
+
 /**
  * Pop-up / Freeform window friendly main screen with ON/OFF toggle control,
- * floating popup window toggle, active-duration timer, and HyperOS Accessibility diagnostics.
+ * floating popup window toggle, active-duration timer, and HyperOS anti-kill protection.
  */
 public class MainActivity extends Activity implements BotState.Listener {
+
+    private static final int REQ_POST_NOTIF = 101;
 
     private final Handler uiHandler = new Handler(Looper.getMainLooper());
     private TextView tvMainTimer;
@@ -29,6 +37,9 @@ public class MainActivity extends Activity implements BotState.Listener {
     private LinearLayout permissionBanner;
     private TextView tvPermissionMessage;
     private Button btnEnableAccessibility;
+    private LinearLayout hyperOsBanner;
+    private Button btnBatteryUnrestricted;
+    private Button btnAutostartSettings;
     private Button btnToggleBot;
     private Button btnToggleOverlay;
     private TextView tvRound;
@@ -53,12 +64,19 @@ public class MainActivity extends Activity implements BotState.Listener {
         super.onCreate(savedInstanceState);
         setContentView(R.layout.activity_main);
 
+        File logDir = getExternalFilesDir(null);
+        if (logDir == null) logDir = getFilesDir();
+        BotState.initLogFile(logDir);
+
         tvMainTimer = findViewById(R.id.tvMainTimer);
         tvStatus = findViewById(R.id.tvStatus);
         tvPhaseDetail = findViewById(R.id.tvPhaseDetail);
         permissionBanner = findViewById(R.id.permissionBanner);
         tvPermissionMessage = findViewById(R.id.tvPermissionMessage);
         btnEnableAccessibility = findViewById(R.id.btnEnableAccessibility);
+        hyperOsBanner = findViewById(R.id.hyperOsBanner);
+        btnBatteryUnrestricted = findViewById(R.id.btnBatteryUnrestricted);
+        btnAutostartSettings = findViewById(R.id.btnAutostartSettings);
         btnToggleBot = findViewById(R.id.btnToggleBot);
         btnToggleOverlay = findViewById(R.id.btnToggleOverlay);
         tvRound = findViewById(R.id.tvRound);
@@ -69,6 +87,8 @@ public class MainActivity extends Activity implements BotState.Listener {
         scrollLog = findViewById(R.id.scrollLog);
 
         btnEnableAccessibility.setOnClickListener(v -> openAccessibilitySettings());
+        btnBatteryUnrestricted.setOnClickListener(v -> requestBatteryExemption());
+        btnAutostartSettings.setOnClickListener(v -> openHyperOsAutostartOrAppInfo());
 
         btnToggleBot.setOnClickListener(v -> {
             BlockBlastAccessibilityService svc = BlockBlastAccessibilityService.getInstance();
@@ -93,6 +113,18 @@ public class MainActivity extends Activity implements BotState.Listener {
             }
             svc.toggleOverlay();
         });
+
+        requestNotificationPermissionIfNeeded();
+    }
+
+    private void requestNotificationPermissionIfNeeded() {
+        if (Build.VERSION.SDK_INT >= 33) {
+            try {
+                if (checkSelfPermission("android.permission.POST_NOTIFICATIONS") != PackageManager.PERMISSION_GRANTED) {
+                    requestPermissions(new String[] {"android.permission.POST_NOTIFICATIONS"}, REQ_POST_NOTIF);
+                }
+            } catch (Throwable ignored) {}
+        }
     }
 
     private void openAccessibilitySettings() {
@@ -102,6 +134,63 @@ public class MainActivity extends Activity implements BotState.Listener {
             startActivity(intent);
         } catch (Exception e) {
             Toast.makeText(this, "Erişilebilirlik ayarları açılamadı", Toast.LENGTH_SHORT).show();
+        }
+    }
+
+    private boolean isIgnoringBatteryOptimizations() {
+        try {
+            PowerManager pm = (PowerManager) getSystemService(POWER_SERVICE);
+            return pm != null && pm.isIgnoringBatteryOptimizations(getPackageName());
+        } catch (Throwable ignored) {
+            return true;
+        }
+    }
+
+    private void requestBatteryExemption() {
+        try {
+            Intent intent = new Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS);
+            intent.setData(Uri.parse("package:" + getPackageName()));
+            startActivity(intent);
+            return;
+        } catch (Throwable ignored) {}
+        try {
+            Intent fallback = new Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS);
+            fallback.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+            startActivity(fallback);
+        } catch (Throwable e) {
+            openAppDetailsSettings();
+        }
+    }
+
+    private void openHyperOsAutostartOrAppInfo() {
+        Intent[] candidates = new Intent[] {
+            new Intent().setComponent(new ComponentName(
+                    "com.miui.securitycenter",
+                    "com.miui.permcenter.autostart.AutoStartManagementActivity")),
+            new Intent().setComponent(new ComponentName(
+                    "com.miui.powerkeeper",
+                    "com.miui.powerkeeper.ui.HiddenAppsConfigActivity"))
+                    .putExtra("package_name", getPackageName())
+                    .putExtra("package_label", getString(R.string.app_name))
+        };
+        for (Intent intent : candidates) {
+            try {
+                intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+                startActivity(intent);
+                return;
+            } catch (Throwable ignored) {}
+        }
+        openAppDetailsSettings();
+    }
+
+    private void openAppDetailsSettings() {
+        try {
+            Intent intent = new Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS);
+            intent.setData(Uri.parse("package:" + getPackageName()));
+            intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+            startActivity(intent);
+        } catch (Throwable e) {
+            Toast.makeText(this, "Uygulama ayarları açılamadı", Toast.LENGTH_SHORT).show();
         }
     }
 
@@ -154,6 +243,7 @@ public class MainActivity extends Activity implements BotState.Listener {
         BlockBlastAccessibilityService svc = BlockBlastAccessibilityService.getInstance();
         boolean connected = (svc != null) && BotState.isServiceConnected();
         boolean enabledInSettings = !connected && isAccessibilityEnabledInSettings();
+        boolean batteryExempt = isIgnoringBatteryOptimizations();
         boolean running = BotState.isRunning();
         boolean overlayOn = BotState.isOverlayVisible();
         BotState.Phase phase = BotState.getPhase();
@@ -162,14 +252,18 @@ public class MainActivity extends Activity implements BotState.Listener {
         if (!connected) {
             if (enabledInSettings) {
                 tvPermissionMessage.setText(
-                        "Erişilebilirlik ayarda açık görünüyor ancak sistem bağlantıyı kesti (HyperOS). "
-                                + "Ayarlardan Block Blast Bot'u kapatıp tekrar açın.");
+                        "Erişilebilirlik ayarda açık görünüyor ancak HyperOS arka planda servisi kapattı. "
+                                + "Önce aşağıdan Pil Kısıtlamasını kaldırın, sonra Erişilebilirlikten kapatıp tekrar açın.");
                 tvPermissionMessage.setTextColor(Color.parseColor("#FB923C"));
             } else {
                 tvPermissionMessage.setText(
                         "Botun ekranı okuyup blok yerleştirmesi ve yüzen popup açması için Erişilebilirlik iznini açın.");
                 tvPermissionMessage.setTextColor(Color.parseColor("#FBBF24"));
             }
+        }
+
+        if (hyperOsBanner != null) {
+            hyperOsBanner.setVisibility(batteryExempt ? View.GONE : View.VISIBLE);
         }
 
         btnToggleBot.setEnabled(connected);

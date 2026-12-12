@@ -157,10 +157,26 @@ public class BlockBlastAccessibilityService extends AccessibilityService {
 
         BotState.addListener(overlayStateListener);
         BotState.setServiceConnected(true);
-        BotState.log("Servis bağlandı (v3.0). Popup pencere hazır.");
+        startForegroundKeepAlive("OFF • Hazır (Servis aktif)");
+        BotState.log("Servis bağlandı (v3.2 HyperOS koruması aktif). Popup pencere hazır.");
 
-        // Automatically display the compact ON/OFF floating popup window when service connects
-        mainHandler.post(this::showOverlay);
+        // Short delay lets system_server finish accessibility bind handshake before attaching overlay
+        mainHandler.postDelayed(() -> {
+            if (instance == this) {
+                showOverlay();
+            }
+        }, 250L);
+    }
+
+    @Override
+    public void onTaskRemoved(Intent rootIntent) {
+        // Keep AccessibilityService & floating popup alive even if MainActivity is swiped from Recents
+        if (instance == this) {
+            startForegroundKeepAlive(BotState.isRunning()
+                    ? String.format(Locale.US, "R%d C%d • %s",
+                        BotState.getRound(), BotState.getCombo(), BotState.getPhaseLine())
+                    : "OFF • Hazır (Servis aktif)");
+        }
     }
 
     @Override
@@ -170,7 +186,9 @@ public class BlockBlastAccessibilityService extends AccessibilityService {
 
     @Override
     public void onInterrupt() {
-        stopBot("Erişilebilirlik servisi kesintiye uğradı");
+        if (instance == this) {
+            stopBot("Erişilebilirlik servisi kesintiye uğradı");
+        }
     }
 
     @Override
@@ -186,8 +204,12 @@ public class BlockBlastAccessibilityService extends AccessibilityService {
     }
 
     private void cleanupService(String reason) {
-        stopBot(reason);
-        mainHandler.post(this::hideOverlay);
+        boolean isCurrent = (instance == this);
+        if (isCurrent) {
+            stopBot(reason);
+        } else {
+            stopRequested = true;
+        }
         hideOverlayImmediate();
         releaseWakeLock();
         stopNotificationSafe();
@@ -195,10 +217,11 @@ public class BlockBlastAccessibilityService extends AccessibilityService {
         shutdownCaptureExecutor();
         pixelBufA = null;
         pixelBufB = null;
-        if (instance == this) {
+        if (isCurrent) {
             instance = null;
+            BotState.setOverlayVisible(false);
+            BotState.setServiceConnected(false);
         }
-        BotState.setServiceConnected(false);
     }
 
     private void ensureNotificationChannel() {
@@ -209,7 +232,7 @@ public class BlockBlastAccessibilityService extends AccessibilityService {
                     "Block Blast Bot",
                     NotificationManager.IMPORTANCE_LOW
             );
-            ch.setDescription("Block Blast Bot çalışma durumu bildirimi");
+            ch.setDescription("Block Blast Bot erişilebilirlik koruma bildirimi");
             ch.setShowBadge(false);
             notificationManager.createNotificationChannel(ch);
         } catch (Throwable ignored) {}
@@ -223,7 +246,7 @@ public class BlockBlastAccessibilityService extends AccessibilityService {
                 PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE
         );
         return new Notification.Builder(this, NOTIF_CHANNEL_ID)
-                .setContentTitle("Block Blast Bot v3")
+                .setContentTitle("Block Blast Bot v3.2")
                 .setContentText(text)
                 .setSmallIcon(R.mipmap.ic_launcher)
                 .setContentIntent(pi)
@@ -231,20 +254,30 @@ public class BlockBlastAccessibilityService extends AccessibilityService {
                 .build();
     }
 
-    private void startNotificationSafe(String text) {
+    /**
+     * Keeps the AccessibilityService elevated at Foreground Service priority while connected
+     * so Xiaomi HyperOS PowerKeeper does not kill the process in the background.
+     * Safe on Android 11-16 at targetSdkVersion=30, with graceful fallback if blocked.
+     */
+    private void startForegroundKeepAlive(String text) {
         try {
-            // Avoid calling startForeground() inside AccessibilityService on Android 14+ (API 34-36)
-            // where missing foregroundServiceType can cause SecurityException/instability on HyperOS.
-            if (Build.VERSION.SDK_INT < 34) {
-                startForeground(NOTIF_ID, buildNotification(text));
+            Notification notif = buildNotification(text);
+            if (!foregroundActive) {
+                startForeground(NOTIF_ID, notif);
                 foregroundActive = true;
                 notificationPosted = true;
-            } else if (notificationManager != null && notificationManager.areNotificationsEnabled()) {
-                notificationManager.notify(NOTIF_ID, buildNotification(text));
+            } else if (notificationManager != null) {
+                notificationManager.notify(NOTIF_ID, notif);
                 notificationPosted = true;
             }
         } catch (Throwable t) {
-            BotState.log("[INFO] Bildirim atlandı: " + t.getClass().getSimpleName());
+            BotState.log("[WARN] Foreground koruma fallback: " + t.getClass().getSimpleName());
+            try {
+                if (notificationManager != null && notificationManager.areNotificationsEnabled()) {
+                    notificationManager.notify(NOTIF_ID, buildNotification(text));
+                    notificationPosted = true;
+                }
+            } catch (Throwable ignored) {}
         }
     }
 
@@ -325,11 +358,11 @@ public class BlockBlastAccessibilityService extends AccessibilityService {
         useTwoStageDrag = false;
         BotState.resetStats();
         BotState.setRunningStarted();
-        BotState.log("Bot ON (v3.0 Grandmaster motor aktif).");
+        BotState.log("Bot ON (v3.2 Grandmaster motor aktif).");
 
         touchHeartbeat();
         acquireOrRenewWakeLock();
-        startNotificationSafe("WAITING_STABLE • Başlatılıyor...");
+        startForegroundKeepAlive("ON • WAITING_STABLE • Başlatılıyor...");
 
         Thread w = new Thread(this::botLoopSafe, "BlockBlastBotWorker");
         workerThread = w;
@@ -355,7 +388,8 @@ public class BlockBlastAccessibilityService extends AccessibilityService {
             BotState.setStopped(reason != null ? reason : "Kullanıcı tarafından durduruldu");
         }
         releaseWakeLock();
-        stopNotificationSafe();
+        // Keep Foreground Service alive while AccessibilityService remains connected!
+        updateNotificationSafe("OFF • Hazır (Servis aktif)");
     }
 
     private void watchdogLoop() {
@@ -963,7 +997,7 @@ public class BlockBlastAccessibilityService extends AccessibilityService {
                 BotState.setStopped(stopReason != null ? stopReason : "Durduruldu");
             }
             releaseWakeLock();
-            stopNotificationSafe();
+            updateNotificationSafe("OFF • Hazır (Servis aktif)");
         }
     }
 

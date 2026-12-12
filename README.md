@@ -1,4 +1,4 @@
-# Block Blast Bot (Grandmaster v3.1)
+# Block Blast Bot (Grandmaster v3.2)
 
 High-speed, high-score Block Blast bot engineered around the game's reverse-engineered scoring and block-generation mechanics (`libtask.so` / `algo-cpp-sdk-all_prod`), available both as a standalone **Android Accessibility APK** (`android-app/`) and a **Python + Shizuku CLI bot** (`blockblast_bot.py`).
 
@@ -18,7 +18,7 @@ Calibrated for **Xiaomi Pad 7** (`3200×2136` landscape, Android 11–16 / Hyper
 
 ### Standalone Android App (`android-app/`)
 - **Floating Popup Window (`TYPE_ACCESSIBILITY_OVERLAY`):** Draggable overlay with a single **`● ON / ○ OFF`** toggle pill, live `R / C / Score` status, phase indicator, and compact active-duration timer (`00:00` / `H:MM:SS`).
-- **Android 14–16 / HyperOS Stability:** Safe lifecycle (`onUnbind` cleanup + lazy screenshot executor), single-stroke atomic gesture dispatch with adaptive 2-stage fallback, adaptive `takeScreenshot()` rate-limit handling, and HyperOS disconnect (`REBIND`) diagnostics.
+- **Android 14–16 / HyperOS Anti-Kill Protection:** Continuous Foreground Service keep-alive while the Accessibility Service is connected, `stopWithTask="false"` + `onTaskRemoved()` protection, rebind race-condition guard, 1-tap Battery Exemption & HyperOS Autostart shortcuts, single-stroke atomic gesture dispatch, and adaptive `takeScreenshot()` throttle handling.
 
 ## Repository Layout
 
@@ -27,9 +27,10 @@ Calibrated for **Xiaomi Pad 7** (`3200×2136` landscape, Android 11–16 / Hyper
 
 ## Installation (Xiaomi Pad 7 APK)
 
-1. Download **`BlockBlastBot-v3.1-XiaomiPad7.apk`** from the [Releases](https://github.com/Claijey/BlockBlast_Bot/releases) page and install/update it on your Xiaomi Pad 7.
-2. Enable **Block Blast Bot** in **Settings → Accessibility → Downloaded Apps**.
-3. Open **Block Blast** in landscape mode (`3200×2136`) and tap **`○ OFF • Başlat`** on the floating popup window.
+1. Download **`BlockBlastBot-v3.2-XiaomiPad7.apk`** from the [Releases](https://github.com/Claijey/BlockBlast_Bot/releases) page and install/update it on your Xiaomi Pad 7.
+2. Tap **Pil Kısıtlamasını Kaldır** (and optionally **Otomatik Başlatma**) so HyperOS does not kill the service in the background.
+3. Enable **Block Blast Bot** in **Settings → Accessibility → Downloaded Apps**.
+4. Open **Block Blast** in landscape mode (`3200×2136`) and tap **`○ OFF • Başlat`** on the floating popup window.
 
 ## Building the APK From Source
 

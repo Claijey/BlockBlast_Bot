@@ -2,7 +2,9 @@ package com.blockblast.bot;
 
 import android.os.SystemClock;
 
+import java.io.BufferedReader;
 import java.io.File;
+import java.io.FileReader;
 import java.io.FileWriter;
 import java.text.SimpleDateFormat;
 import java.util.ArrayDeque;
@@ -65,7 +67,26 @@ public final class BotState {
             if (!dir.exists()) {
                 dir.mkdirs();
             }
-            logFile = new File(dir, "bot_log.txt");
+            File f = new File(dir, "bot_log.txt");
+            logFile = f;
+            synchronized (LOG_LOCK) {
+                if (logLines.isEmpty() && f.exists() && f.length() > 0L) {
+                    ArrayDeque<String> tail = new ArrayDeque<>(32);
+                    try (BufferedReader br = new BufferedReader(new FileReader(f))) {
+                        String line;
+                        while ((line = br.readLine()) != null) {
+                            if (line.isEmpty()) continue;
+                            tail.addLast(line);
+                            while (tail.size() > 25) {
+                                tail.removeFirst();
+                            }
+                        }
+                    } catch (Throwable ignored) {}
+                    for (String l : tail) {
+                        logLines.addLast(l);
+                    }
+                }
+            }
         } catch (Throwable ignored) {}
     }
 

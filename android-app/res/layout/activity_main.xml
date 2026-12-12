@@ -20,7 +20,7 @@
             android:layout_weight="1"
             android:ellipsize="end"
             android:maxLines="1"
-            android:text="Block Blast Bot v3.1"
+            android:text="Block Blast Bot v3.2"
             android:textColor="#F8FAFC"
             android:textSize="14.5sp"
             android:textStyle="bold" />
@@ -99,6 +99,58 @@
             android:textColor="#38BDF8"
             android:textSize="12sp"
             android:textStyle="bold" />
+    </LinearLayout>
+
+    <!-- HyperOS Background Protection Banner (auto-hides once battery optimization is ignored) -->
+    <LinearLayout
+        android:id="@+id/hyperOsBanner"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginBottom="8dp"
+        android:background="@drawable/bg_card"
+        android:orientation="vertical"
+        android:padding="8dp"
+        android:visibility="gone">
+
+        <TextView
+            android:id="@+id/tvHyperOsMessage"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:text="HyperOS'un erişilebilirlik servisini kapatmaması için pil kısıtlamasını kaldırın ve Otomatik Başlatma'yı açın."
+            android:textColor="#93C5FD"
+            android:textSize="10.5sp" />
+
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="6dp"
+            android:orientation="horizontal">
+
+            <Button
+                android:id="@+id/btnBatteryUnrestricted"
+                android:layout_width="0dp"
+                android:layout_height="32dp"
+                android:layout_weight="1"
+                android:background="@drawable/bg_btn_secondary"
+                android:text="Pil Kısıtlamasını Kaldır"
+                android:textAllCaps="false"
+                android:textColor="#4ADE80"
+                android:textSize="11sp"
+                android:textStyle="bold" />
+
+            <Button
+                android:id="@+id/btnAutostartSettings"
+                android:layout_width="0dp"
+                android:layout_height="32dp"
+                android:layout_marginLeft="6dp"
+                android:layout_weight="1"
+                android:background="@drawable/bg_btn_secondary"
+                android:text="Otomatik Başlatma"
+                android:textAllCaps="false"
+                android:textColor="#38BDF8"
+                android:textSize="11sp"
+                android:textStyle="bold" />
+        </LinearLayout>
     </LinearLayout>
 
     <!-- Main Control Card: ON/OFF Toggle + Floating Popup Toggle -->

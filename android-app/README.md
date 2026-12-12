@@ -1,9 +1,14 @@
-# Block Blast Bot APK (v3.1)
+# Block Blast Bot APK (v3.2)
 
-Standalone native Android APK port of the Grandmaster v3 Block Blast bitboard bot, engineered for floating popup / freeform multi-window use on 3200×2136 landscape tablets (Xiaomi Pad / HyperOS, Android 11–16).
+Standalone native Android APK port of the Grandmaster v3 Block Blast bitboard bot, engineered for floating popup / freeform multi-window use on 3200×2136 landscape tablets (Xiaomi Pad 7 / HyperOS, Android 11–16).
 
-## What's New in v3.1 / v3.0
+## What's New in v3.2 / v3.1
 
+- **HyperOS Accessibility Anti-Kill Fix (v3.2):**
+  - Persistent Foreground Service keep-alive active from `onServiceConnected()` until `onUnbind()` (prevents HyperOS PowerKeeper from killing the idle service in background).
+  - `android:stopWithTask="false"` + `onTaskRemoved()` protection so swiping the app from Recents keeps the service and floating popup alive.
+  - Fixed `cleanupService()` rebind race condition where a stale service instance's `onDestroy()` could clear a newly bound instance's state.
+  - 1-tap **Battery Exemption** (`REQUEST_IGNORE_BATTERY_OPTIMIZATIONS`) & **HyperOS Autostart** shortcuts in `MainActivity`, plus persistent `bot_log.txt` tail reload across restarts.
 - **Multi-Palette Vision Support (v3.1):** Palette-agnostic `detectVisibleSide`, `readBoardDetailed`, and `readTray` — removes the bright-theme floor so dark navy/obsidian/midnight, pastel, and vertical-gradient themes all work seamlessly.
 - **Compact Active-Duration Timer (v3.1):** Lightweight 1-second monospace timer (`00:00` / `H:MM:SS`) in the popup header and main screen showing how long the bot has been running (freezes on OFF, resets on next ON).
 - **Floating Popup Window with ON / OFF Toggle:** Auto-opens a compact draggable `TYPE_ACCESSIBILITY_OVERLAY` popup card with a single tactile `● ON / ○ OFF` pill toggle, live `R/C/Score` header, and single-line phase indicator. Main screen also upgraded to a unified ON/OFF toggle with live Score display.
