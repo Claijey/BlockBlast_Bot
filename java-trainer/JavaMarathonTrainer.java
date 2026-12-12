@@ -44,7 +44,7 @@ public final class JavaMarathonTrainer {
     }
 
     private static final StageConfig[] OPTIMAL_STAGES = {
-        new StageConfig("stage1_400r", 400, 24, 140, new LibtaskSimulator.Mode[] {
+        new StageConfig("stage1_400r", 400, 24, 100, new LibtaskSimulator.Mode[] {
             LibtaskSimulator.Mode.LIBTASK_FULL, LibtaskSimulator.Mode.LIBTASK_FULL,
             LibtaskSimulator.Mode.LIBTASK_FULL, LibtaskSimulator.Mode.LIBTASK_FULL,
             LibtaskSimulator.Mode.LIBTASK_FULL, LibtaskSimulator.Mode.LIBTASK_FULL,
@@ -52,14 +52,14 @@ public final class JavaMarathonTrainer {
             LibtaskSimulator.Mode.SOLVABLE_REALISTIC, LibtaskSimulator.Mode.SOLVABLE_REALISTIC,
             LibtaskSimulator.Mode.UNIFORM_HARD, LibtaskSimulator.Mode.UNIFORM_HARD
         }),
-        new StageConfig("stage2_1000r", 1000, 24, 140, new LibtaskSimulator.Mode[] {
+        new StageConfig("stage2_1000r", 1000, 24, 100, new LibtaskSimulator.Mode[] {
             LibtaskSimulator.Mode.LIBTASK_FULL, LibtaskSimulator.Mode.LIBTASK_FULL,
             LibtaskSimulator.Mode.LIBTASK_FULL, LibtaskSimulator.Mode.LIBTASK_FULL,
             LibtaskSimulator.Mode.LIBTASK_FULL, LibtaskSimulator.Mode.LIBTASK_FULL,
             LibtaskSimulator.Mode.LIBTASK_FULL, LibtaskSimulator.Mode.SOLVABLE_REALISTIC,
             LibtaskSimulator.Mode.SOLVABLE_REALISTIC, LibtaskSimulator.Mode.UNIFORM_HARD
         }),
-        new StageConfig("stage3_2000r", 2000, 20, 180, new LibtaskSimulator.Mode[] {
+        new StageConfig("stage3_2000r", 2000, 20, 120, new LibtaskSimulator.Mode[] {
             LibtaskSimulator.Mode.LIBTASK_FULL, LibtaskSimulator.Mode.LIBTASK_FULL,
             LibtaskSimulator.Mode.LIBTASK_FULL, LibtaskSimulator.Mode.LIBTASK_FULL,
             LibtaskSimulator.Mode.LIBTASK_FULL, LibtaskSimulator.Mode.LIBTASK_FULL,
@@ -82,15 +82,17 @@ public final class JavaMarathonTrainer {
         final double avgCombo;
         final double avgRounds;
         final double avgBreaks;
+        final double avgBigBlasts;
         final double msPerRound;
 
-        CandScore(double fit, int idx, double avgScore, double avgCombo, double avgRounds, double avgBreaks, double msPerRound) {
+        CandScore(double fit, int idx, double avgScore, double avgCombo, double avgRounds, double avgBreaks, double avgBigBlasts, double msPerRound) {
             this.fit = fit;
             this.idx = idx;
             this.avgScore = avgScore;
             this.avgCombo = avgCombo;
             this.avgRounds = avgRounds;
             this.avgBreaks = avgBreaks;
+            this.avgBigBlasts = avgBigBlasts;
             this.msPerRound = msPerRound;
         }
     }
@@ -99,7 +101,7 @@ public final class JavaMarathonTrainer {
             int idx, WeightSet w, long baseSeed, StageConfig cfg) {
         int n = cfg.modes.length;
         double sumLogScore = 0.0, sumLogCombo = 0.0, sumSurv = 0.0;
-        double sumScore = 0.0, sumCombo = 0.0, sumRounds = 0.0, sumBreaks = 0.0;
+        double sumScore = 0.0, sumCombo = 0.0, sumRounds = 0.0, sumBreaks = 0.0, sumBigBlasts = 0.0;
         long totNanos = 0L;
         int totCalls = 0;
 
@@ -113,6 +115,7 @@ public final class JavaMarathonTrainer {
             sumCombo += r.maxCombo;
             sumRounds += r.rounds;
             sumBreaks += r.comboBreaks;
+            sumBigBlasts += r.bigBlasts;
             totNanos += r.solveNanos;
             totCalls += r.solveCalls;
         }
@@ -121,9 +124,10 @@ public final class JavaMarathonTrainer {
         double meanLogCombo = sumLogCombo / n;
         double meanSurv = sumSurv / n;
         double meanBreaks = sumBreaks / n;
-        double fit = meanLogScore + 0.35 * meanLogCombo + 0.65 * meanSurv - 0.03 * meanBreaks;
+        double meanBigBlasts = sumBigBlasts / n;
+        double fit = meanLogScore + 0.30 * meanLogCombo + 0.55 * meanSurv + 0.15 * Math.log10(1.0 + meanBigBlasts) - 0.03 * meanBreaks;
         double msPerRound = (totCalls > 0) ? (totNanos / 1e6 / totCalls) : 0.0;
-        return new CandScore(fit, idx, sumScore / n, sumCombo / n, sumRounds / n, meanBreaks, msPerRound);
+        return new CandScore(fit, idx, sumScore / n, sumCombo / n, sumRounds / n, meanBreaks, meanBigBlasts, msPerRound);
     }
 
     private static String fmtDuration(double sec) {
@@ -187,7 +191,7 @@ public final class JavaMarathonTrainer {
         System.out.println("================================================================================");
 
         WeightSet[] ws = {baseW, bestW};
-        String[] labels = {"v4.3 Baseline", "v5.0 Trained "};
+        String[] labels = {"v6.2 Baseline", "v7.0 BigBlast"};
         for (int wi = 0; wi < 2; wi++) {
             final WeightSet curW = ws[wi];
             List<Callable<LibtaskSimulator.EpisodeResult>> tasks = new ArrayList<>(games);
@@ -197,7 +201,7 @@ public final class JavaMarathonTrainer {
             }
             List<Future<LibtaskSimulator.EpisodeResult>> futs = pool.invokeAll(tasks);
             long[] scores = new long[games];
-            double sumScore = 0, sumCombo = 0, sumRnd = 0, sumBrk = 0;
+            double sumScore = 0, sumCombo = 0, sumRnd = 0, sumBrk = 0, sumBB = 0;
             int survived = 0;
             for (int g = 0; g < games; g++) {
                 LibtaskSimulator.EpisodeResult r = futs.get(g).get();
@@ -206,14 +210,15 @@ public final class JavaMarathonTrainer {
                 sumCombo += r.maxCombo;
                 sumRnd += r.rounds;
                 sumBrk += r.comboBreaks;
+                sumBB += r.bigBlasts;
                 if (!r.died) survived++;
             }
             Arrays.sort(scores);
             long med = scores[games / 2];
             long maxSc = scores[games - 1];
             System.out.printf(Locale.US,
-                    "%s | AvgScore=%,11.0f | MedScore=%,11d | MaxScore=%,11d | AvgCombo=%6.1f | Surv=%5.1f%% | Brk=%4.2f%n",
-                    labels[wi], sumScore / games, med, maxSc, sumCombo / games, 100.0 * survived / games, sumBrk / games);
+                    "%s | AvgScore=%,11.0f | MedScore=%,11d | MaxScore=%,11d | AvgCombo=%6.1f | BB3+=%5.1f | Surv=%5.1f%% | Brk=%4.2f%n",
+                    labels[wi], sumScore / games, med, maxSc, sumCombo / games, sumBB / games, 100.0 * survived / games, sumBrk / games);
         }
     }
 
@@ -405,9 +410,9 @@ public final class JavaMarathonTrainer {
                     double etaStage = avgGenSec * (cfg.gens - genInStage);
 
                     System.out.printf(Locale.US,
-                            "[%s] gen %03d/%03d | fit=%6.4f%s | score=%,11.0f | combo=%6.1f | rnd=%6.1f | brk=%4.2f | sig=%.4f | %.2fms/r | %.1fs | stageETA=%s%n",
+                            "[%s] gen %03d/%03d | fit=%6.4f%s | score=%,11.0f | combo=%6.1f | bb3+=%5.1f | rnd=%6.1f | brk=%4.2f | sig=%.4f | %.2fms/r | %.1fs | stageETA=%s%n",
                             cfg.name, genInStage, cfg.gens, top.fit, (newRecord ? " *BEST*" : "       "),
-                            top.avgScore, top.avgCombo, top.avgRounds, top.avgBreaks, sigma,
+                            top.avgScore, top.avgCombo, top.avgBigBlasts, top.avgRounds, top.avgBreaks, sigma,
                             top.msPerRound, genSec, fmtDuration(etaStage));
 
                     if (!smoke) {

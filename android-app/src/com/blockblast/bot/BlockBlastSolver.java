@@ -237,13 +237,13 @@ public final class BlockBlastSolver {
             double baseLow = -w.occComboQuad * (diffLow * diffLow);
             double scarcityMult = (streak >= 15) ? 1.35 : 1.0;
             score = baseLow - (10 - cnt) * w.ammoScarcityPen * scarcityMult;
-        } else if (cnt <= 24) {
+        } else if (cnt <= 34) {
             double diff = cnt - w.idealOccCenter;
             score = -w.occComboQuad * (diff * diff);
         } else {
-            double diffHigh = 24.0 - w.idealOccCenter;
+            double diffHigh = 34.0 - w.idealOccCenter;
             double baseHigh = -w.occComboQuad * (diffHigh * diffHigh);
-            int over = cnt - 24;
+            int over = cnt - 34;
             score = baseHigh - w.occOverLinear * over - w.occOverQuad * (over * over);
         }
 
@@ -419,7 +419,7 @@ public final class BlockBlastSolver {
                 score -= w.penMinGap5;
             }
             if (boardSafe && (n7 > 0 || n6Adj > 0 || n6Sep > 0 || n5Adj > 0)) {
-                int rem = 4;
+                int rem = 6;
                 int take7 = Math.min(n7, rem);
                 double ammo = take7 * w.ammo7Bonus;
                 rem -= take7;
@@ -514,12 +514,31 @@ public final class BlockBlastSolver {
         out[2] = 0;
     }
 
+    /**
+     * Real modern Block Blast (v11160) scoring formula:
+     * - 1-line clear gives low linear points (~10 + combo, e.g. ~69 at combo 56)
+     * - 2x..6x multi-line Big Blasts scale super-linearly with combo
+     */
     public static long estimateStepPoints(int ncells, int lines, int newCombo, long boardAfter) {
         long pts = ncells;
         if (lines > 0) {
-            long multiBase = (lines == 1) ? 10L : (10L * lines * (lines - 1));
-            pts += multiBase * Math.max(1, newCombo);
-            if (boardAfter == 0L) pts += 300L;
+            long c = Math.max(1, newCombo);
+            if (lines == 1) {
+                pts += 10L + c;
+            } else if (lines == 2) {
+                pts += 35L * c;
+            } else if (lines == 3) {
+                pts += 110L * c;
+            } else if (lines == 4) {
+                pts += 250L * c;
+            } else if (lines == 5) {
+                pts += 450L * c;
+            } else {
+                pts += 750L * c;
+            }
+            if (boardAfter == 0L) {
+                pts += 300L * Math.max(1L, c / 4L);
+            }
         }
         return pts;
     }

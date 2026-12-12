@@ -47,15 +47,17 @@ public final class LibtaskSimulator {
         public final int rounds;
         public final int maxCombo;
         public final int comboBreaks;
+        public final int bigBlasts;
         public final boolean died;
         public final long solveNanos;
         public final int solveCalls;
 
-        EpisodeResult(long score, int rounds, int maxCombo, int comboBreaks, boolean died, long solveNanos, int solveCalls) {
+        EpisodeResult(long score, int rounds, int maxCombo, int comboBreaks, int bigBlasts, boolean died, long solveNanos, int solveCalls) {
             this.score = score;
             this.rounds = rounds;
             this.maxCombo = maxCombo;
             this.comboBreaks = comboBreaks;
+            this.bigBlasts = bigBlasts;
             this.died = died;
             this.solveNanos = solveNanos;
             this.solveCalls = solveCalls;
@@ -252,11 +254,14 @@ public final class LibtaskSimulator {
         }
 
         if (mode == Mode.LIBTASK_FULL) {
-            // Trap 3 & 4: LimitHighCombo (PID 12008) & InstinctHard (PID 18001/18002)
+            // Trap 3, 4 & 5: LimitHighCombo (PID 12008), InstinctHard (PID 18001/18002),
+            // and SafetyRandomNoDeathComponent (gentle pity when board is tight >= 32 cells)
             // on the exact 28-block high-score pool (all 14 small blocks removed at score >= 2000!)
+            int occ = Long.bitCount(board);
             boolean limitCombo = (combo >= 3 && boardMinGapGe5(board));
             boolean instinctHard = (score >= 2500L && rng.nextDouble() < 0.22);
-            int targetCands = instinctHard ? 4 : (limitCombo ? 5 : 1);
+            boolean safetyRescue = (occ >= 32 && !instinctHard && rng.nextDouble() < 0.25);
+            int targetCands = instinctHard ? 4 : ((limitCombo || safetyRescue) ? 5 : 1);
 
             int bestA = 0, bestB = 0, bestC = 0;
             int bestFreedom = Integer.MAX_VALUE;
@@ -270,7 +275,11 @@ public final class LibtaskSimulator {
                 int c = sampleIdx(rng, cdf);
                 lastA = a; lastB = b; lastC = c;
                 if (canPlaceAnyOrder(board, a, b, c, mv)) {
-                    if (limitCombo && !tripleHasMove1Clear(board, a, b, c, mv)) {
+                    if (safetyRescue && tripleHasMove1Clear(board, a, b, c, mv)) {
+                        out[0] = a; out[1] = b; out[2] = c;
+                        return;
+                    }
+                    if (limitCombo && !safetyRescue && !tripleHasMove1Clear(board, a, b, c, mv)) {
                         out[0] = a; out[1] = b; out[2] = c;
                         return;
                     }
@@ -317,7 +326,7 @@ public final class LibtaskSimulator {
         long board = 0L;
         int combo = 0, msc = 0;
         long score = 0L;
-        int rounds = 0, maxCombo = 0, breaks = 0;
+        int rounds = 0, maxCombo = 0, breaks = 0, bigBlasts = 0;
         boolean died = false;
         long solveNanos = 0L;
         int solveCalls = 0;
@@ -350,6 +359,7 @@ public final class LibtaskSimulator {
                 msc = cs[1];
                 if (cs[2] != 0) breaks++;
                 if (combo > maxCombo) maxCombo = combo;
+                if (st.lines >= 3) bigBlasts++;
                 score += BlockBlastSolver.estimateStepPoints(pcs.get(st.pieceIdx).ncells, st.lines, combo, board);
             }
             if (res.plan.size() < 3) {
@@ -358,6 +368,6 @@ public final class LibtaskSimulator {
             }
             rounds++;
         }
-        return new EpisodeResult(score, rounds, maxCombo, breaks, died, solveNanos, solveCalls);
+        return new EpisodeResult(score, rounds, maxCombo, breaks, bigBlasts, died, solveNanos, solveCalls);
     }
 }
