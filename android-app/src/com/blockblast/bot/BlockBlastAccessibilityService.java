@@ -7,6 +7,7 @@ import android.app.NotificationChannel;
 import android.app.NotificationManager;
 import android.app.PendingIntent;
 import android.content.Intent;
+import android.content.res.Configuration;
 import android.graphics.Bitmap;
 import android.graphics.Color;
 import android.graphics.ColorSpace;
@@ -41,12 +42,12 @@ import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicReference;
 
 /**
- * Self-healing Block Blast v3 AccessibilityService:
- * - Android 14-16 / HyperOS-safe lifecycle (onUnbind cleanup, safe notifications, lazy capture executor)
- * - Atomic single-stroke GestureDescription with adaptive 2-stage fallback (eliminates continueStroke cancels)
- * - Adaptive takeScreenshot() rate-limit handling (up to 1150ms) + fast 1-frame intermediate verification
- * - Draggable floating ON/OFF toggle popup window (TYPE_ACCESSIBILITY_OVERLAY)
- * - Full v3 libtask.so-aware bitboard solver with sliding 3-move combo & movesSinceClear tracking
+ * Universal Android phone & tablet Block Blast v3 AccessibilityService:
+ * - Auto-calibrating BoardGeometry for any screen resolution & portrait/landscape orientation
+ * - Self-calibrating drag lift + atomic single-stroke GestureDescription with 2-stage fallback
+ * - Persistent Foreground Service keep-alive + Android 11-16 lifecycle protection
+ * - Adaptive takeScreenshot() rate-limit handling (up to 1150ms) + fast 1-frame verification
+ * - Draggable dp-scaled floating ON/OFF toggle popup window with active-duration timer
  */
 public class BlockBlastAccessibilityService extends AccessibilityService {
 
@@ -79,10 +80,12 @@ public class BlockBlastAccessibilityService extends AccessibilityService {
     private volatile long lastHeartbeatMs = 0L;
     private volatile long lastToggleMs = 0L;
 
-    // Adaptive drag mode: default single atomic stroke (safe on Android 16 / HyperOS)
+    // Adaptive drag mode & per-device dynamic board/lift calibration
     private volatile boolean useTwoStageDrag = false;
+    private volatile BlockBlastSolver.BoardGeometry cachedGeometry = null;
+    private volatile double dynamicLiftOffsetPx = 0.0;
 
-    // Reusable ping-pong pixel buffers (prevents ~27MB GC churn per screenshot)
+    // Reusable ping-pong pixel buffers (prevents GC churn per screenshot)
     private int[] pixelBufA = null;
     private int[] pixelBufB = null;
     private boolean nextUseBufA = true;
@@ -158,7 +161,7 @@ public class BlockBlastAccessibilityService extends AccessibilityService {
         BotState.addListener(overlayStateListener);
         BotState.setServiceConnected(true);
         startForegroundKeepAlive("OFF • Hazır (Servis aktif)");
-        BotState.log("Servis bağlandı (v3.2 HyperOS koruması aktif). Popup pencere hazır.");
+        BotState.log("Servis bağlandı (v3.3 Evrensel Telefon & Tablet). Popup pencere hazır.");
 
         // Short delay lets system_server finish accessibility bind handshake before attaching overlay
         mainHandler.postDelayed(() -> {
@@ -246,7 +249,7 @@ public class BlockBlastAccessibilityService extends AccessibilityService {
                 PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE
         );
         return new Notification.Builder(this, NOTIF_CHANNEL_ID)
-                .setContentTitle("Block Blast Bot v3.2")
+                .setContentTitle("Block Blast Bot v3.3")
                 .setContentText(text)
                 .setSmallIcon(R.mipmap.ic_launcher)
                 .setContentIntent(pi)
@@ -422,6 +425,26 @@ public class BlockBlastAccessibilityService extends AccessibilityService {
         }
     }
 
+    @Override
+    public void onConfigurationChanged(Configuration newConfig) {
+        super.onConfigurationChanged(newConfig);
+        cachedGeometry = null;
+        dynamicLiftOffsetPx = 0.0;
+        mainHandler.post(this::reclampOverlayToDisplay);
+    }
+
+    private void reclampOverlayToDisplay() {
+        if (overlayView == null || overlayParams == null || windowManager == null) return;
+        try {
+            DisplayMetrics dm = getResources().getDisplayMetrics();
+            int maxX = Math.max(24, dm.widthPixels - Math.max(overlayView.getWidth(), Math.round(160 * dm.density)));
+            int maxY = Math.max(48, dm.heightPixels - Math.max(overlayView.getHeight(), Math.round(90 * dm.density)));
+            overlayParams.x = Math.max(8, Math.min(maxX, overlayParams.x));
+            overlayParams.y = Math.max(Math.round(24 * dm.density), Math.min(maxY, overlayParams.y));
+            windowManager.updateViewLayout(overlayView, overlayParams);
+        } catch (Throwable ignored) {}
+    }
+
     public void toggleOverlay() {
         mainHandler.post(() -> {
             if (overlayView != null) {
@@ -446,6 +469,10 @@ public class BlockBlastAccessibilityService extends AccessibilityService {
             LayoutInflater inflater = LayoutInflater.from(this);
             overlayView = inflater.inflate(R.layout.overlay_mini, null);
 
+            DisplayMetrics dm = getResources().getDisplayMetrics();
+            float density = Math.max(1.0f, dm.density);
+            boolean isLandscape = dm.widthPixels >= dm.heightPixels;
+
             overlayParams = new WindowManager.LayoutParams(
                     WindowManager.LayoutParams.WRAP_CONTENT,
                     WindowManager.LayoutParams.WRAP_CONTENT,
@@ -455,8 +482,8 @@ public class BlockBlastAccessibilityService extends AccessibilityService {
                     PixelFormat.TRANSLUCENT
             );
             overlayParams.gravity = Gravity.TOP | Gravity.END;
-            overlayParams.x = 24;
-            overlayParams.y = 90;
+            overlayParams.x = Math.round((isLandscape ? 10f : 8f) * density);
+            overlayParams.y = Math.round((isLandscape ? 32f : 36f) * density);
 
             View overlayRoot = overlayView.findViewById(R.id.overlayRoot);
             View overlayHeader = overlayView.findViewById(R.id.overlayHeader);
@@ -484,13 +511,13 @@ public class BlockBlastAccessibilityService extends AccessibilityService {
                             touchY = event.getRawY();
                             return true;
                         case MotionEvent.ACTION_MOVE:
-                            DisplayMetrics dm = getResources().getDisplayMetrics();
-                            int maxX = Math.max(100, dm.widthPixels - Math.max(overlayView.getWidth(), 160));
-                            int maxY = Math.max(100, dm.heightPixels - Math.max(overlayView.getHeight(), 120));
+                            DisplayMetrics curDm = getResources().getDisplayMetrics();
+                            int maxX = Math.max(40, curDm.widthPixels - Math.max(overlayView.getWidth(), Math.round(150 * curDm.density)));
+                            int maxY = Math.max(60, curDm.heightPixels - Math.max(overlayView.getHeight(), Math.round(90 * curDm.density)));
                             int nx = startX - Math.round(event.getRawX() - touchX);
                             int ny = startY + Math.round(event.getRawY() - touchY);
-                            overlayParams.x = Math.max(8, Math.min(maxX, nx));
-                            overlayParams.y = Math.max(24, Math.min(maxY, ny));
+                            overlayParams.x = Math.max(6, Math.min(maxX, nx));
+                            overlayParams.y = Math.max(20, Math.min(maxY, ny));
                             try {
                                 windowManager.updateViewLayout(overlayView, overlayParams);
                             } catch (Throwable ignored) {}
@@ -586,16 +613,41 @@ public class BlockBlastAccessibilityService extends AccessibilityService {
 
     private static final class StableFrame {
         final Frame frame;
-        final int bgSide;
+        final BlockBlastSolver.BoardGeometry geom;
         final BlockBlastSolver.BoardReadResult boardRes;
         final boolean settled;
 
-        StableFrame(Frame frame, int bgSide, BlockBlastSolver.BoardReadResult boardRes, boolean settled) {
+        StableFrame(Frame frame, BlockBlastSolver.BoardGeometry geom,
+                    BlockBlastSolver.BoardReadResult boardRes, boolean settled) {
             this.frame = frame;
-            this.bgSide = bgSide;
+            this.geom = geom;
             this.boardRes = boardRes;
             this.settled = settled;
         }
+    }
+
+    private BlockBlastSolver.BoardGeometry resolveGeometry(Frame frame) {
+        if (frame == null) return null;
+        BlockBlastSolver.BoardGeometry cur = cachedGeometry;
+        if (cur != null && cur.imgW == frame.w && cur.imgH == frame.h
+                && BlockBlastSolver.isGeometryStillVisible(frame.pixels, frame.w, frame.h, cur)) {
+            return cur;
+        }
+        BlockBlastSolver.BoardGeometry detected =
+                BlockBlastSolver.detectBoardGeometry(frame.pixels, frame.w, frame.h);
+        if (detected != null) {
+            boolean changed = (cur == null)
+                    || (cur.imgW != detected.imgW)
+                    || (cur.imgH != detected.imgH)
+                    || (Math.abs(cur.boardX0 - detected.boardX0) > 16)
+                    || (Math.abs(cur.boardY0 - detected.boardY0) > 16);
+            if (changed) {
+                dynamicLiftOffsetPx = 0.0;
+                BotState.log("[LAYOUT] " + detected.describe());
+            }
+            cachedGeometry = detected;
+        }
+        return detected;
     }
 
     private enum DragStatus {
@@ -756,8 +808,9 @@ public class BlockBlastAccessibilityService extends AccessibilityService {
     }
 
     /**
-     * Waits until consecutive frames show negligible pixel change in the board
+     * Waits until consecutive frames show negligible pixel change in the detected board
      * (and optionally tray) ROI AND no transient overlay/text contamination.
+     * Works identically on portrait phones and landscape/portrait tablets.
      */
     private StableFrame waitForStableFrame(BotState.Phase displayPhase, String label,
                                            boolean requireTrayStable, int requiredStablePairs,
@@ -767,34 +820,37 @@ public class BlockBlastAccessibilityService extends AccessibilityService {
 
         Frame prev = captureFrame();
         if (prev == null || stopRequested) return null;
-        if (prev.w < prev.h) {
-            return new StableFrame(prev, 0, null, false);
-        }
 
         int stableStreak = 0;
         Frame lastFrame = prev;
-        int lastBgSide = BlockBlastSolver.detectVisibleSide(prev.pixels, prev.w, prev.h);
+        BlockBlastSolver.BoardGeometry lastGeom = resolveGeometry(prev);
         BlockBlastSolver.BoardReadResult lastBoard =
-                (lastBgSide != 0) ? BlockBlastSolver.readBoardDetailed(prev.pixels, prev.w) : null;
+                (lastGeom != null) ? BlockBlastSolver.readBoardDetailed(prev.pixels, lastGeom) : null;
 
         while (!stopRequested && SystemClock.elapsedRealtime() < deadline) {
             Frame curr = captureFrame();
             if (curr == null || stopRequested) return null;
-            if (curr.w < curr.h) {
-                return new StableFrame(curr, 0, null, false);
+
+            BlockBlastSolver.BoardGeometry geom = resolveGeometry(curr);
+            if (geom == null) {
+                return new StableFrame(curr, null, null, false);
             }
 
-            int bgSide = BlockBlastSolver.detectVisibleSide(curr.pixels, curr.w, curr.h);
-            if (bgSide == 0) {
-                return new StableFrame(curr, 0, null, false);
+            // If screen rotated/resized between frames, reset motion baseline
+            if (curr.w != lastFrame.w || curr.h != lastFrame.h) {
+                lastFrame = curr;
+                lastGeom = geom;
+                lastBoard = BlockBlastSolver.readBoardDetailed(curr.pixels, geom);
+                stableStreak = 0;
+                continue;
             }
 
             BlockBlastSolver.RoiDiff boardDiff =
-                    BlockBlastSolver.computeBoardRoiDiff(lastFrame.pixels, curr.pixels, curr.w);
+                    BlockBlastSolver.computeBoardRoiDiff(lastFrame.pixels, curr.pixels, geom);
             BlockBlastSolver.RoiDiff trayDiff =
-                    BlockBlastSolver.computeTrayRoiDiff(lastFrame.pixels, curr.pixels, curr.w);
+                    BlockBlastSolver.computeTrayRoiDiff(lastFrame.pixels, curr.pixels, geom);
             BlockBlastSolver.BoardReadResult boardRes =
-                    BlockBlastSolver.readBoardDetailed(curr.pixels, curr.w);
+                    BlockBlastSolver.readBoardDetailed(curr.pixels, geom);
 
             boolean boardStill = (boardDiff.meanAbsDiff < 2.2 && boardDiff.changedRatio < 0.008);
             boolean trayStill = !requireTrayStable
@@ -802,13 +858,13 @@ public class BlockBlastAccessibilityService extends AccessibilityService {
             boolean cleanBoard = (boardRes.contaminatedCells == 0);
 
             lastFrame = curr;
-            lastBgSide = bgSide;
+            lastGeom = geom;
             lastBoard = boardRes;
 
             if (boardStill && trayStill && cleanBoard) {
                 stableStreak++;
                 if (stableStreak >= requiredStablePairs) {
-                    return new StableFrame(curr, bgSide, boardRes, true);
+                    return new StableFrame(curr, geom, boardRes, true);
                 }
             } else {
                 stableStreak = 0;
@@ -822,24 +878,26 @@ public class BlockBlastAccessibilityService extends AccessibilityService {
                     "[STABLE WARN] maxWait (%dms) aşıldı, contam=%d maxStd=%.1f",
                     maxWaitMs, lastBoard.contaminatedCells, lastBoard.maxInnerStd));
         }
-        return new StableFrame(lastFrame, lastBgSide, lastBoard, false);
+        return new StableFrame(lastFrame, lastGeom, lastBoard, false);
     }
 
     /**
-     * Dispatches a touch drag from (sx, sy) to (fx, fy).
-     * Uses a single atomic GestureDescription (willContinue=false) by default to avoid Android 14-16 /
-     * HyperOS continueStroke cancellations, with optional 2-stage settle fallback if a piece bounces.
+     * Dispatches a touch drag from (sx, sy) to (fx, fy), clamped strictly to actual screen dimensions.
+     * Uses a single atomic GestureDescription (willContinue=false) by default, with 2-stage settle fallback.
      */
-    private DragStatus performDrag(float sx, float sy, float fx, float fy, long extraHoldMs, boolean twoStage) {
+    private DragStatus performDrag(float sx, float sy, float fx, float fy,
+                                   int screenW, int screenH, long extraHoldMs, boolean twoStage) {
         if (stopRequested) return DragStatus.STOPPED;
         touchHeartbeat();
 
-        final float csx = Math.max(8f, Math.min(BlockBlastSolver.EXPECTED_W - 8f, sx));
-        final float csy = Math.max(8f, Math.min(BlockBlastSolver.EXPECTED_H - 8f, sy));
-        float cfx = Math.max(8f, Math.min(BlockBlastSolver.EXPECTED_W - 8f, fx));
-        final float cfy = Math.max(8f, Math.min(BlockBlastSolver.EXPECTED_H - 8f, fy));
+        final float maxX = Math.max(16f, screenW - 8f);
+        final float maxY = Math.max(16f, screenH - 8f);
+        final float csx = Math.max(8f, Math.min(maxX, sx));
+        final float csy = Math.max(8f, Math.min(maxY, sy));
+        float cfx = Math.max(8f, Math.min(maxX, fx));
+        final float cfy = Math.max(8f, Math.min(maxY, fy));
         if (Math.abs(cfx - csx) < 1f && Math.abs(cfy - csy) < 1f) {
-            cfx = Math.min(BlockBlastSolver.EXPECTED_W - 8f, csx + 2f);
+            cfx = Math.min(maxX, csx + 2f);
         }
         final float finalFx = cfx;
 
@@ -848,7 +906,6 @@ public class BlockBlastAccessibilityService extends AccessibilityService {
         AtomicReference<DragStatus> statusRef = new AtomicReference<>(DragStatus.TIMEOUT);
 
         if (!twoStage) {
-            // Single atomic stroke: zero continueStroke IPC gaps -> rock-solid on Android 16 / HyperOS
             final long durationMs = 310L + extraHoldMs;
             Path path = new Path();
             path.moveTo(csx, csy);
@@ -889,7 +946,6 @@ public class BlockBlastAccessibilityService extends AccessibilityService {
                 }
             });
         } else {
-            // 2-stage fallback: smooth drag -> non-zero 0.5px settle hold
             final long moveMs = 240L + extraHoldMs;
             final long settleMs = 75L + (extraHoldMs / 2L);
 
@@ -899,7 +955,7 @@ public class BlockBlastAccessibilityService extends AccessibilityService {
 
             Path pHold = new Path();
             pHold.moveTo(finalFx, cfy);
-            pHold.lineTo(Math.min(BlockBlastSolver.EXPECTED_W - 8f, finalFx + 0.5f), cfy);
+            pHold.lineTo(Math.min(maxX, finalFx + 0.5f), cfy);
 
             GestureDescription.StrokeDescription s1 =
                     new GestureDescription.StrokeDescription(pMove, 0L, moveMs, true);
@@ -1002,8 +1058,8 @@ public class BlockBlastAccessibilityService extends AccessibilityService {
     }
 
     /**
-     * Stateless, self-healing v3 main state machine:
-     * WAITING_STABLE -> SCANNING -> SOLVING (v3) -> (DRAGGING -> VERIFYING -> [REPLANNING])
+     * Universal phone & tablet self-healing v3 main state machine:
+     * WAITING_STABLE -> SCANNING -> SOLVING (v3) -> (DRAGGING -> VERIFYING -> [AUTO-CAL / REPLANNING])
      */
     private String botLoop() {
         long estScore = 0L;
@@ -1056,21 +1112,12 @@ public class BlockBlastAccessibilityService extends AccessibilityService {
                 }
                 captureFails = 0;
 
-                if (sf.frame.w < sf.frame.h) {
-                    notVisibleRetries++;
-                    BotState.log("[PORTRAIT] Ekran dikey modda (" + sf.frame.w + "x" + sf.frame.h + ")");
-                    if (notVisibleRetries >= 3) {
-                        return "Ekran dikey modda! Tableti yatay moda çevirin";
-                    }
-                    if (!sleepInterruptible(600L)) return "Kullanıcı durdurdu";
-                    continue;
-                }
-
                 // --- 2. SCANNING ---
                 setPhase(BotState.Phase.SCANNING, "Tahta ve tepsi okunuyor");
-                if (sf.bgSide == 0 || sf.boardRes == null) {
+                if (sf.geom == null || sf.boardRes == null) {
                     notVisibleRetries++;
-                    BotState.log("[SCAN] Tahta görünmüyor (" + notVisibleRetries + "/" + MAX_NOT_VISIBLE_RETRIES + ")");
+                    BotState.log("[SCAN] Tahta görünmüyor (" + notVisibleRetries + "/" + MAX_NOT_VISIBLE_RETRIES
+                            + ", " + sf.frame.w + "x" + sf.frame.h + ")");
                     if (notVisibleRetries >= MAX_NOT_VISIBLE_RETRIES) {
                         return "Tahta görünmüyor (Oyun Bitti / Reklam / Menü)";
                     }
@@ -1078,9 +1125,10 @@ public class BlockBlastAccessibilityService extends AccessibilityService {
                     continue;
                 }
                 notVisibleRetries = 0;
+                BlockBlastSolver.BoardGeometry geom = sf.geom;
 
                 List<BlockBlastSolver.Piece> pieces =
-                        BlockBlastSolver.readTray(sf.frame.pixels, sf.frame.w, sf.bgSide, true);
+                        BlockBlastSolver.readTray(sf.frame.pixels, geom, true);
                 if (pieces.isEmpty() || pieces.size() > 3) {
                     trayRetries++;
                     BotState.log("[SCAN] Tepsi okunamadı (bulunan=" + pieces.size()
@@ -1144,7 +1192,8 @@ public class BlockBlastAccessibilityService extends AccessibilityService {
 
                     BlockBlastSolver.PlanStep st = plan.get(i);
                     BlockBlastSolver.Piece pc = pieces.get(st.pieceIdx);
-                    BlockBlastSolver.DragCoords dc = BlockBlastSolver.computeDragCoords(pc, st.r0, st.c0);
+                    BlockBlastSolver.DragCoords dc =
+                            BlockBlastSolver.computeDragCoords(pc, st.r0, st.c0, geom, dynamicLiftOffsetPx);
 
                     String moveTag = String.format(Locale.US, "R%d [%d/%d] s%d(%dx%d)->(%d,%d)",
                             roundsDone, i + 1, plan.size(), st.pieceIdx, pc.h, pc.w, st.r0, st.c0);
@@ -1152,14 +1201,14 @@ public class BlockBlastAccessibilityService extends AccessibilityService {
 
                     long extraHoldMs = (verifyFails > 0) ? (50L * Math.min(verifyFails, 3)) : 0L;
                     boolean twoStageNow = useTwoStageDrag;
-                    DragStatus dragStatus = performDrag(dc.sx, dc.sy, dc.fx, dc.fy, extraHoldMs, twoStageNow);
+                    DragStatus dragStatus = performDrag(
+                            dc.sx, dc.sy, dc.fx, dc.fy, geom.imgW, geom.imgH, extraHoldMs, twoStageNow);
                     if (dragStatus == DragStatus.STOPPED || stopRequested) {
                         return "Kullanıcı durdurdu";
                     }
                     if (dragStatus != DragStatus.OK) {
                         verifyFails++;
                         if (twoStageNow) {
-                            // Fall back immediately to atomic single-stroke if 2-stage was cancelled
                             useTwoStageDrag = false;
                         }
                         BotState.log("[DRAG " + dragStatus.name() + "] " + moveTag
@@ -1189,16 +1238,16 @@ public class BlockBlastAccessibilityService extends AccessibilityService {
                         setPhase(BotState.Phase.VERIFYING, "Hızlı doğrulama " + moveTag);
                         Frame f1 = captureFrame();
                         if (stopRequested) return "Kullanıcı durdurdu";
-                        if (f1 != null && f1.w >= f1.h) {
-                            int bg1 = BlockBlastSolver.detectVisibleSide(f1.pixels, f1.w, f1.h);
-                            if (bg1 != 0) {
+                        if (f1 != null) {
+                            BlockBlastSolver.BoardGeometry g1 = resolveGeometry(f1);
+                            if (g1 != null) {
                                 BlockBlastSolver.BoardReadResult br1 =
-                                        BlockBlastSolver.readBoardDetailed(f1.pixels, f1.w);
+                                        BlockBlastSolver.readBoardDetailed(f1.pixels, g1);
                                 if (br1.contaminatedCells == 0 && br1.board == st.boardAfter) {
                                     List<BlockBlastSolver.Piece> vp1 =
-                                            BlockBlastSolver.readTray(f1.pixels, f1.w, bg1, false);
-                                    if (!BlockBlastSolver.isPieceStillInTray(vp1, pc)) {
-                                        vf = new StableFrame(f1, bg1, br1, true);
+                                            BlockBlastSolver.readTray(f1.pixels, g1, false);
+                                    if (!BlockBlastSolver.isPieceStillInTray(vp1, pc, g1)) {
+                                        vf = new StableFrame(f1, g1, br1, true);
                                         vPieces = vp1;
                                         fastVerified = true;
                                     }
@@ -1219,32 +1268,44 @@ public class BlockBlastAccessibilityService extends AccessibilityService {
                         );
                         if (stopRequested) return "Kullanıcı durdurdu";
 
-                        if (vf == null || vf.frame == null || vf.bgSide == 0 || vf.boardRes == null) {
+                        if (vf == null || vf.frame == null || vf.geom == null || vf.boardRes == null) {
                             BotState.log("[VERIFY] Ekran geçici olarak okunamadı -> REPLANNING");
                             setPhase(BotState.Phase.REPLANNING, "Doğrulama karesi alınamadı");
                             replanned = true;
                             break;
                         }
-                        vPieces = BlockBlastSolver.readTray(vf.frame.pixels, vf.frame.w, vf.bgSide, isLastPieceOfTray);
+                        vPieces = BlockBlastSolver.readTray(vf.frame.pixels, vf.geom, isLastPieceOfTray);
                     }
 
+                    BlockBlastSolver.BoardGeometry vGeom = vf.geom;
                     long actualBoard = vf.boardRes.board;
                     int diffBits = Long.bitCount(actualBoard ^ st.boardAfter);
 
                     boolean bounced;
                     if (!isLastPieceOfTray) {
-                        bounced = BlockBlastSolver.isPieceStillInTray(vPieces, pc);
+                        bounced = BlockBlastSolver.isPieceStillInTray(vPieces, pc, vGeom);
                     } else {
                         bounced = (actualBoard == liveBoard)
                                 && (vPieces.size() == 1)
-                                && BlockBlastSolver.isPieceStillInTray(vPieces, pc);
+                                && BlockBlastSolver.isPieceStillInTray(vPieces, pc, vGeom);
                     }
 
                     if (bounced || diffBits != 0) {
                         verifyFails++;
                         if (bounced) {
-                            // Self-adapt drag strategy on bounce-back
                             useTwoStageDrag = !useTwoStageDrag;
+                        } else if (actualBoard != liveBoard) {
+                            // Auto-calibrate vertical drag lift if piece landed cleanly shifted by dr rows
+                            int[] shift = BlockBlastSolver.findActualPlacementOffset(
+                                    liveBoard, actualBoard, pc, st.r0, st.c0);
+                            if (shift != null && shift[0] != 0 && shift[1] == 0) {
+                                double maxAdj = 1.6 * vGeom.cellSize;
+                                double delta = -shift[0] * vGeom.cellSize * 0.65;
+                                dynamicLiftOffsetPx = Math.max(-maxAdj, Math.min(maxAdj, dynamicLiftOffsetPx + delta));
+                                BotState.log(String.format(Locale.US,
+                                        "[AUTO-CAL] Dikey kayma dr=%+d -> liftAdj=%.1fpx",
+                                        shift[0], dynamicLiftOffsetPx));
+                            }
                         }
                         BotState.log(String.format(Locale.US,
                                 "[VERIFY FAIL] %s | bounced=%b expOcc=%d actOcc=%d diffBits=%d expL=%d contam=%d (%d/%d) -> REPLANNING",

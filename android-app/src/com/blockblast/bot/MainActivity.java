@@ -162,23 +162,32 @@ public class MainActivity extends Activity implements BotState.Listener {
         }
     }
 
+    private boolean isXiaomiDevice() {
+        String m = (Build.MANUFACTURER != null) ? Build.MANUFACTURER.toLowerCase(java.util.Locale.US) : "";
+        String b = (Build.BRAND != null) ? Build.BRAND.toLowerCase(java.util.Locale.US) : "";
+        return m.contains("xiaomi") || m.contains("redmi") || m.contains("poco")
+                || b.contains("xiaomi") || b.contains("redmi") || b.contains("poco");
+    }
+
     private void openHyperOsAutostartOrAppInfo() {
-        Intent[] candidates = new Intent[] {
-            new Intent().setComponent(new ComponentName(
-                    "com.miui.securitycenter",
-                    "com.miui.permcenter.autostart.AutoStartManagementActivity")),
-            new Intent().setComponent(new ComponentName(
-                    "com.miui.powerkeeper",
-                    "com.miui.powerkeeper.ui.HiddenAppsConfigActivity"))
-                    .putExtra("package_name", getPackageName())
-                    .putExtra("package_label", getString(R.string.app_name))
-        };
-        for (Intent intent : candidates) {
-            try {
-                intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
-                startActivity(intent);
-                return;
-            } catch (Throwable ignored) {}
+        if (isXiaomiDevice()) {
+            Intent[] candidates = new Intent[] {
+                new Intent().setComponent(new ComponentName(
+                        "com.miui.securitycenter",
+                        "com.miui.permcenter.autostart.AutoStartManagementActivity")),
+                new Intent().setComponent(new ComponentName(
+                        "com.miui.powerkeeper",
+                        "com.miui.powerkeeper.ui.HiddenAppsConfigActivity"))
+                        .putExtra("package_name", getPackageName())
+                        .putExtra("package_label", getString(R.string.app_name))
+            };
+            for (Intent intent : candidates) {
+                try {
+                    intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+                    startActivity(intent);
+                    return;
+                } catch (Throwable ignored) {}
+            }
         }
         openAppDetailsSettings();
     }
@@ -252,8 +261,8 @@ public class MainActivity extends Activity implements BotState.Listener {
         if (!connected) {
             if (enabledInSettings) {
                 tvPermissionMessage.setText(
-                        "Erişilebilirlik ayarda açık görünüyor ancak HyperOS arka planda servisi kapattı. "
-                                + "Önce aşağıdan Pil Kısıtlamasını kaldırın, sonra Erişilebilirlikten kapatıp tekrar açın.");
+                        "Erişilebilirlik ayarda açık görünüyor ancak sistem arka planda servisi kapattı. "
+                                + "Önce Pil Kısıtlamasını kaldırın, sonra Erişilebilirlikten kapatıp tekrar açın.");
                 tvPermissionMessage.setTextColor(Color.parseColor("#FB923C"));
             } else {
                 tvPermissionMessage.setText(
@@ -264,6 +273,16 @@ public class MainActivity extends Activity implements BotState.Listener {
 
         if (hyperOsBanner != null) {
             hyperOsBanner.setVisibility(batteryExempt ? View.GONE : View.VISIBLE);
+            boolean isXiaomi = isXiaomiDevice();
+            TextView tvBg = findViewById(R.id.tvHyperOsMessage);
+            if (tvBg != null) {
+                tvBg.setText(isXiaomi
+                        ? "HyperOS'un erişilebilirlik servisini kapatmaması için pil kısıtlamasını kaldırın ve Otomatik Başlatma'yı açın."
+                        : "Sistemin erişilebilirlik servisini arka planda kapatmaması için pil kısıtlamasını kaldırın.");
+            }
+            if (btnAutostartSettings != null) {
+                btnAutostartSettings.setText(isXiaomi ? "Otomatik Başlatma" : "Uygulama Ayarları");
+            }
         }
 
         btnToggleBot.setEnabled(connected);

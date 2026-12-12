@@ -20,7 +20,7 @@
             android:layout_weight="1"
             android:ellipsize="end"
             android:maxLines="1"
-            android:text="Block Blast Bot v3.2"
+            android:text="Block Blast Bot v3.3"
             android:textColor="#F8FAFC"
             android:textSize="14.5sp"
             android:textStyle="bold" />
@@ -101,7 +101,7 @@
             android:textStyle="bold" />
     </LinearLayout>
 
-    <!-- HyperOS Background Protection Banner (auto-hides once battery optimization is ignored) -->
+    <!-- Background Protection Banner (auto-hides once battery optimization is ignored) -->
     <LinearLayout
         android:id="@+id/hyperOsBanner"
         android:layout_width="match_parent"
@@ -116,7 +116,7 @@
             android:id="@+id/tvHyperOsMessage"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:text="HyperOS'un erişilebilirlik servisini kapatmaması için pil kısıtlamasını kaldırın ve Otomatik Başlatma'yı açın."
+            android:text="Sistemin erişilebilirlik servisini arka planda kapatmaması için pil kısıtlamasını kaldırın."
             android:textColor="#93C5FD"
             android:textSize="10.5sp" />
 

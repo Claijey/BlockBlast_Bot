@@ -1,10 +1,15 @@
-# Block Blast Bot APK (v3.2)
+# Block Blast Bot APK (v3.3 — Universal Android Phone & Tablet)
 
-Standalone native Android APK port of the Grandmaster v3 Block Blast bitboard bot, engineered for floating popup / freeform multi-window use on 3200×2136 landscape tablets (Xiaomi Pad 7 / HyperOS, Android 11–16).
+Standalone native Android APK port of the Grandmaster v3 Block Blast bitboard bot, auto-calibrating for **any Android phone (portrait/landscape), tablet, or foldable** running Android 11–16 (API 30+).
 
-## What's New in v3.2 / v3.1
+## What's New in v3.3
 
-- **HyperOS Accessibility Anti-Kill Fix (v3.2):**
+- **Universal Phone & Tablet Auto-Calibration (`BoardGeometry`):**
+  - Automatically detects the exact 8×8 board bounding box, inner grid coordinates (`colX`/`rowY`), tray bounds, and scale-adaptive vision parameters on any screen resolution (`720×1600`, `1080×1920`, `1080×2400`, `1440×3120`, `2000×1200`, `2560×1600`, `1600×2560`, `2208×1768`, `3200×2136`, etc.) in both portrait and landscape modes.
+  - Adaptive tray background sampling for wide landscape tablet margins AND narrow portrait phone edges (popup-immune + gradient-safe).
+  - Self-calibrating drag lift (`findActualPlacementOffset`) that automatically corrects vertical lift offset if a device shifts piece placement.
+  - Density-independent (`dp`) floating popup positioning, rotation-safe overlay re-clamping (`onConfigurationChanged`), and OEM-aware background protection controls.
+- **HyperOS / Android 11–16 Accessibility Anti-Kill Fix (v3.2):**
   - Persistent Foreground Service keep-alive active from `onServiceConnected()` until `onUnbind()` (prevents HyperOS PowerKeeper from killing the idle service in background).
   - `android:stopWithTask="false"` + `onTaskRemoved()` protection so swiping the app from Recents keeps the service and floating popup alive.
   - Fixed `cleanupService()` rebind race condition where a stale service instance's `onDestroy()` could clear a newly bound instance's state.

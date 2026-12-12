@@ -1,8 +1,8 @@
-# Block Blast Bot (Grandmaster v3.2)
+# Block Blast Bot (Grandmaster v3.3 — Universal Phone & Tablet)
 
 High-speed, high-score Block Blast bot engineered around the game's reverse-engineered scoring and block-generation mechanics (`libtask.so` / `algo-cpp-sdk-all_prod`), available both as a standalone **Android Accessibility APK** (`android-app/`) and a **Python + Shizuku CLI bot** (`blockblast_bot.py`).
 
-Calibrated for **Xiaomi Pad 7** (`3200×2136` landscape, Android 11–16 / HyperOS).
+Auto-calibrates for **any Android phone (portrait/landscape), tablet, or foldable** running Android 11–16 (API 30+), with exact calibrated support for Xiaomi Pad 7 (`3200×2136`).
 
 ## Highlights
 
@@ -16,21 +16,22 @@ Calibrated for **Xiaomi Pad 7** (`3200×2136` landscape, Android 11–16 / Hyper
   - Tiered `InstinctHard` auto-rescue, duplicate-permutation skipping, and lossless ply-2 transposition table.
 - **Canonical 62-Shape Validation & Multi-Palette Vision:** Validates all official orthogonal and diagonal shapes, and reads dark/navy, pastel, and vertical-gradient themes reliably.
 
-### Standalone Android App (`android-app/`)
-- **Floating Popup Window (`TYPE_ACCESSIBILITY_OVERLAY`):** Draggable overlay with a single **`● ON / ○ OFF`** toggle pill, live `R / C / Score` status, phase indicator, and compact active-duration timer (`00:00` / `H:MM:SS`).
-- **Android 14–16 / HyperOS Anti-Kill Protection:** Continuous Foreground Service keep-alive while the Accessibility Service is connected, `stopWithTask="false"` + `onTaskRemoved()` protection, rebind race-condition guard, 1-tap Battery Exemption & HyperOS Autostart shortcuts, single-stroke atomic gesture dispatch, and adaptive `takeScreenshot()` throttle handling.
+### Standalone Universal Android App (`android-app/`)
+- **Automatic Phone & Tablet Calibration (`BoardGeometry`):** Dynamically detects the 8×8 grid, tray bounds, cell pitch, and drag lift on any screen size (`720p` to `4K`, portrait or landscape), plus runtime vertical drag-lift self-calibration.
+- **Floating Popup Window (`TYPE_ACCESSIBILITY_OVERLAY`):** Density-scaled (`dp`) draggable overlay with a single **`● ON / ○ OFF`** toggle pill, live `R / C / Score` status, phase indicator, compact active-duration timer (`00:00` / `H:MM:SS`), and rotation-safe re-clamping.
+- **Android 11–16 Background & OEM Protection:** Continuous Foreground Service keep-alive while connected, `stopWithTask="false"` + `onTaskRemoved()` protection, rebind race-condition guard, OEM-aware Battery Exemption & Autostart/App Settings shortcuts, single-stroke atomic gesture dispatch, and adaptive `takeScreenshot()` throttle handling.
 
 ## Repository Layout
 
 - [`blockblast_bot.py`](blockblast_bot.py) — Python + Shizuku (`rish`) automated bot.
 - [`android-app/`](android-app/) — Standalone native Android APK source ([build instructions](android-app/README.md)).
 
-## Installation (Xiaomi Pad 7 APK)
+## Installation (Any Android 11+ Phone or Tablet)
 
-1. Download **`BlockBlastBot-v3.2-XiaomiPad7.apk`** from the [Releases](https://github.com/Claijey/BlockBlast_Bot/releases) page and install/update it on your Xiaomi Pad 7.
-2. Tap **Pil Kısıtlamasını Kaldır** (and optionally **Otomatik Başlatma**) so HyperOS does not kill the service in the background.
+1. Install **`BlockBlastBot.apk`** (`v3.3`).
+2. Tap **Pil Kısıtlamasını Kaldır** (and **Otomatik Başlatma** on Xiaomi/HyperOS) so the system does not kill the service in the background.
 3. Enable **Block Blast Bot** in **Settings → Accessibility → Downloaded Apps**.
-4. Open **Block Blast** in landscape mode (`3200×2136`) and tap **`○ OFF • Başlat`** on the floating popup window.
+4. Open **Block Blast** (portrait or landscape) and tap **`○ OFF • Başlat`** on the floating popup window.
 
 ## Building the APK From Source
 
