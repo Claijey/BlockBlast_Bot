@@ -1,0 +1,28 @@
+# Block Blast Bot APK (v3.1)
+
+Standalone native Android APK port of the Grandmaster v3 Block Blast bitboard bot, engineered for floating popup / freeform multi-window use on 3200×2136 landscape tablets (Xiaomi Pad / HyperOS, Android 11–16).
+
+## What's New in v3.1 / v3.0
+
+- **Multi-Palette Vision Support (v3.1):** Palette-agnostic `detectVisibleSide`, `readBoardDetailed`, and `readTray` — removes the bright-theme floor so dark navy/obsidian/midnight, pastel, and vertical-gradient themes all work seamlessly.
+- **Compact Active-Duration Timer (v3.1):** Lightweight 1-second monospace timer (`00:00` / `H:MM:SS`) in the popup header and main screen showing how long the bot has been running (freezes on OFF, resets on next ON).
+- **Floating Popup Window with ON / OFF Toggle:** Auto-opens a compact draggable `TYPE_ACCESSIBILITY_OVERLAY` popup card with a single tactile `● ON / ○ OFF` pill toggle, live `R/C/Score` header, and single-line phase indicator. Main screen also upgraded to a unified ON/OFF toggle with live Score display.
+- **Android 14–16 / HyperOS Accessibility Service Fixes:**
+  - Clean `onUnbind()` lifecycle cleanup + lazy `captureExecutor` recreation (prevents zombie service or `RejectedExecutionException` after HyperOS unbind/rebind).
+  - Android 14+ safe notification handling (avoids calling `startForeground()` inside `AccessibilityService` on API 34–36 without a foreground service type).
+  - **Atomic single-stroke `GestureDescription`** (`willContinue = false` + explicit `mainHandler`) replacing the flaky 3-stage `continueStroke()` chain, with adaptive 2-stage fallback on piece bounce-back.
+  - Adaptive `takeScreenshot()` rate-limit ceiling raised to `1150ms` with automatic recovery + fast 1-frame verification on non-clearing intermediate moves.
+  - `MainActivity` detects the HyperOS "enabled in Settings but system-disconnected" state and shows an explicit recovery prompt.
+- **Grandmaster v3 Solver (`BlockBlastSolver.java`):**
+  - O(1) bitboard evaluation tailored to `libtask.so` (`func_death_blcok` disjoint `3x3`/`1x5`/`5x1` shields, `LimitHighCombo` `minGap >= 5` defense, `LimitSmallBlock` exact 1-, 2-, and 3-cell enclosed cavity penalties).
+  - Exact 3-move sliding `combo` + `movesSinceClear` tracking, super-linear multi-clear scaling, and `12..26` combo ammo occupancy band.
+  - Canonical 62-shape tray validation (`isValidBlockShape`) + `<= 18px` diagonal seam merge.
+  - Duplicate-permutation skipping, lossless ply-2 transposition table, tiered `InstinctHard` rescue, and highest-scoring partial fallback.
+
+## Build
+
+```bash
+bash build.sh
+```
+
+Produces `BlockBlastBot.apk` (versionCode `3`, versionName `3.0`, signed with existing `debug.keystore` for in-place update over v2.0) and copies it to `/storage/emulated/0/Download/BlockBlastBot.apk`.

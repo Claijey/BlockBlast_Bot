@@ -1,2 +1,6 @@
 __pycache__/
 *.pyc
+android-app/build/
+*.apk
+*.idsig
+*.keystore
