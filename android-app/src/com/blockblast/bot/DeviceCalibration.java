@@ -348,9 +348,9 @@ public final class DeviceCalibration {
             };
         }
 
-        // 5. Smart initial drag defaults (refined automatically on first move)
-        double defaultScale = portrait ? 1.0 : 1.5;
-        double defaultLift = Math.round((portrait ? (cellSize * 2.0) : (cellSize * 2.28)) * 10.0) / 10.0;
+        // 5. Smart initial drag defaults (Block Blast uses ~1.5x drag gain + ~2.28*cellSize lift on both phones & tablets)
+        double defaultScale = 1.5;
+        double defaultLift = Math.round((cellSize * 2.28) * 10.0) / 10.0;
 
         return new DeviceCalibration(
                 w, h, colX, rowY,
@@ -363,7 +363,7 @@ public final class DeviceCalibration {
     /** Compact pipe-delimited serialization for SharedPreferences (zero JSON library deps). */
     public String serialize() {
         StringBuilder sb = new StringBuilder(256);
-        sb.append("v4|").append(screenW).append('|').append(screenH).append('|');
+        sb.append("v41|").append(screenW).append('|').append(screenH).append('|');
         for (int i = 0; i < 8; i++) {
             if (i > 0) sb.append(',');
             sb.append(colX[i]);
@@ -393,7 +393,7 @@ public final class DeviceCalibration {
     }
 
     public static DeviceCalibration deserialize(String raw) {
-        if (raw == null || !raw.startsWith("v4|")) return null;
+        if (raw == null || !raw.startsWith("v41|")) return null;
         try {
             String[] p = raw.split("\\|", -1);
             if (p.length < 11) return null;

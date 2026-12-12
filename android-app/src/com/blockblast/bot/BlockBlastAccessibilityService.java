@@ -1064,6 +1064,9 @@ public class BlockBlastAccessibilityService extends AccessibilityService {
         int verifyFails = 0;
         int captureFails = 0;
         int consecutiveErrors = 0;
+        int uncalBounceIdx = 0;
+        final double[] probeScales = {1.5, 1.35, 1.65, 1.2, 1.0};
+        final double[] probeLiftMults = {2.28, 2.0, 2.55, 1.85, 2.1};
 
         StableFrame cachedStable = null;
 
@@ -1309,7 +1312,19 @@ public class BlockBlastAccessibilityService extends AccessibilityService {
                     if (bounced || !synced) {
                         verifyFails++;
                         if (bounced) {
-                            useTwoStageDrag = !useTwoStageDrag;
+                            if (!cal.dragCalibrated) {
+                                uncalBounceIdx = (uncalBounceIdx + 1) % probeScales.length;
+                                double tryScale = probeScales[uncalBounceIdx];
+                                double tryLift = Math.round(cal.cellSize * probeLiftMults[uncalBounceIdx] * 10.0) / 10.0;
+                                cal = cal.withDragParams(tryScale, tryLift, false);
+                                activeCalibration = cal;
+                                BotState.setCalibrationSummary(cal.summaryLabel());
+                                BotState.log(String.format(Locale.US,
+                                        "[CAL PROBE] Geri sekme -> yeni drag denemesi: scale=%.2f lift=%.1f",
+                                        tryScale, tryLift));
+                            } else {
+                                useTwoStageDrag = !useTwoStageDrag;
+                            }
                         }
                         BotState.log(String.format(Locale.US,
                                 "[VERIFY FAIL] %s | bounced=%b expOcc=%d actOcc=%d diffBits=%d (%d/%d) -> REPLANNING",
