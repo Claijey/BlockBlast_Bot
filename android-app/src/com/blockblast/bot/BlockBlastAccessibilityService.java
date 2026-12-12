@@ -1138,12 +1138,12 @@ public class BlockBlastAccessibilityService extends AccessibilityService {
                 int occStart = Long.bitCount(board);
                 boolean highScoreRegime = (estScore >= 2000L || roundsDone >= 25);
 
-                // --- 3. SOLVING (v6.0 7M-Proven Engine) ---
+                // --- 3. SOLVING (v5.1 Parameterized Engine) ---
                 setPhase(BotState.Phase.SOLVING,
                         String.format(Locale.US, "R%d • occ=%d C%d taş=%d", roundsDone, occStart, combo, pieces.size()));
                 long t0 = SystemClock.elapsedRealtime();
                 BlockBlastSolver.SolveResult solved =
-                        BlockBlastSolver.solveRound(board, pieces, combo, movesSinceClear, highScoreRegime);
+                        BlockBlastSolver.solveRound(board, pieces, combo, movesSinceClear);
                 List<BlockBlastSolver.PlanStep> plan = solved.plan;
                 long solveMs = SystemClock.elapsedRealtime() - t0;
 

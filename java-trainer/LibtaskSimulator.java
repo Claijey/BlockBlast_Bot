@@ -153,10 +153,9 @@ public final class LibtaskSimulator {
         for (int i = 0; i < CATALOG.length; i++) {
             double w = CATALOG[i].baseWeight;
             int nc = CATALOG[i].piece.ncells;
-            if (tier == 1 && nc <= 3) w *= 0.25;
-            else if (tier == 2) {
-                if (nc <= 2) w *= 0.08;
-                else if (nc == 3) w *= 0.15;
+            // Exact libtask.so LimitSmallBlock: removeBlockArr = all 14 small blocks (1..3 cells + diagonals) -> 0% at score >= 2000!
+            if (tier >= 1 && nc <= 3) {
+                w = 0.0;
             }
             sum += w;
             cdf[i] = sum;
@@ -253,32 +252,10 @@ public final class LibtaskSimulator {
         }
 
         if (mode == Mode.LIBTASK_FULL) {
-            // Trap 1: func_death_blcok (PID 24001)
-            if (score >= 1500L) {
-                long empty = ~board;
-                long e2h = empty & ((empty >>> 1) & BlockBlastSolver.NOT_COL7);
-                long e3h = e2h & ((e2h >>> 1) & BlockBlastSolver.NOT_COL7);
-                boolean has3x3 = (e3h & (e3h >>> 8) & (e3h >>> 16)) != 0L;
-                boolean has1x5 = (e3h & (e3h >>> 2)) != 0L;
-                long e2v = empty & (empty >>> 8);
-                long e3v = e2v & (e2v >>> 8);
-                boolean has5x1 = (e3v & (e3v >>> 16)) != 0L;
-                int[] miss = new int[3];
-                int mCnt = 0;
-                if (!has3x3) miss[mCnt++] = IDX_3X3;
-                if (!has1x5) miss[mCnt++] = IDX_1X5;
-                if (!has5x1) miss[mCnt++] = IDX_5X1;
-                if (mCnt > 0 && rng.nextDouble() < (score >= 5000L ? 0.55 : 0.40)) {
-                    out[0] = miss[rng.nextInt(mCnt)];
-                    out[1] = sampleIdx(rng, cdf);
-                    out[2] = sampleIdx(rng, cdf);
-                    return;
-                }
-            }
-
-            // Trap 3 & 4: LimitHighCombo & InstinctHard
+            // Trap 3 & 4: LimitHighCombo (PID 12008) & InstinctHard (PID 18001/18002)
+            // on the exact 28-block high-score pool (all 14 small blocks removed at score >= 2000!)
             boolean limitCombo = (combo >= 3 && boardMinGapGe5(board));
-            boolean instinctHard = (score >= 2500L && rng.nextDouble() < 0.28);
+            boolean instinctHard = (score >= 2500L && rng.nextDouble() < 0.22);
             int targetCands = instinctHard ? 4 : (limitCombo ? 5 : 1);
 
             int bestA = 0, bestB = 0, bestC = 0;
@@ -287,7 +264,7 @@ public final class LibtaskSimulator {
             int lastA = 0, lastB = 0, lastC = 0;
             int foundCnt = 0;
 
-            for (int t = 0; t < 15; t++) {
+            for (int t = 0; t < 25; t++) {
                 int a = sampleIdx(rng, cdf);
                 int b = sampleIdx(rng, cdf);
                 int c = sampleIdx(rng, cdf);

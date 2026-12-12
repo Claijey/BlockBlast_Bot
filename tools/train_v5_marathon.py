@@ -44,10 +44,9 @@ HIGHS = [bb.WEIGHT_BOUNDS[name][1] for name in bb.WEIGHT_FIELD_NAMES]
 SPANS = [max(hi - lo, 1e-12) for lo, hi in zip(LOWS, HIGHS)]
 
 STAGES = [
-    {"name": "stage1_400r", "max_rounds": 400, "pop": 16, "gens": 75, "modes": ["libtask_full", "libtask_full", "libtask_full", "libtask_full", "solvable_realistic", "uniform_hard"]},
-    {"name": "stage2_1000r", "max_rounds": 1000, "pop": 16, "gens": 60, "modes": ["libtask_full", "libtask_full", "libtask_full", "uniform_hard"]},
-    {"name": "stage3_2000r", "max_rounds": 2000, "pop": 12, "gens": 65, "modes": ["libtask_full", "libtask_full", "libtask_full", "solvable_realistic"]},
-    {"name": "stage4_3000r", "max_rounds": 3000, "pop": 12, "gens": 15, "modes": ["libtask_full", "libtask_full", "libtask_full"]},
+    {"name": "stage1_400r", "max_rounds": 400, "pop": 16, "gens": 50, "modes": ["libtask_full", "libtask_full", "libtask_full", "libtask_full", "solvable_realistic", "uniform_hard"]},
+    {"name": "stage2_1000r", "max_rounds": 1000, "pop": 16, "gens": 45, "modes": ["libtask_full", "libtask_full", "libtask_full", "uniform_hard"]},
+    {"name": "stage3_2000r", "max_rounds": 2000, "pop": 12, "gens": 40, "modes": ["libtask_full", "libtask_full", "libtask_full", "solvable_realistic"]},
 ]
 
 
@@ -120,8 +119,11 @@ def main() -> None:
     parser.add_argument("--history-file", default=os.path.join(ROOT, "checkpoints", "cma_v5_history.csv"))
     parser.add_argument("--resume", action="store_true", help="Resume from saved state-file")
     parser.add_argument("--workers", type=int, default=max(1, os.cpu_count() or 4))
+    parser.add_argument("--max-hours", type=float, default=12.0, help="Hard wall-clock budget in hours (0 = unlimited)")
     parser.add_argument("--seed", type=int, default=2026)
     args = parser.parse_args()
+    run_start_mono = time.monotonic()
+    max_seconds = (args.max_hours * 3600.0) if args.max_hours > 0 else 0.0
 
     if args.resume and os.path.isfile(args.state_file):
         with open(args.state_file, "r", encoding="utf-8") as f:
@@ -181,6 +183,10 @@ def main() -> None:
                     sigma = max(sigma, 0.08 if stage_idx > 0 else 0.14)
 
                 while gen_in_stage < cfg["gens"]:
+                    if max_seconds > 0 and (time.monotonic() - run_start_mono) >= max_seconds:
+                        print(f"\n[TIME LIMIT] Reached {args.max_hours:.1f}h budget cleanly. Saving & stopping.", flush=True)
+                        stage_idx = len(STAGES)
+                        break
                     t0 = time.perf_counter()
                     # Candidate 0 is always current mean (elitism check)
                     xs = [list(mean)]
