@@ -1,7 +1,7 @@
 package com.blockblast.bot;
 
 /**
- * Auto-generated from weights_v5_best.json (stage3_2000r gen 151) by JavaMarathonTrainer.
+ * Auto-generated from weights_v5_best.json (stage3_2000r gen 151 + v6.2 multi-clear tuning).
  * Single source of truth for BlockBlastSolver v5 evaluation weights.
  */
 public final class SolverWeights {
@@ -39,8 +39,8 @@ public final class SolverWeights {
     public static final double PEN_ISO_EMPTY = 142.4716844505;
     public static final double PEN_DEAD_END = 31.2500126501;
     public static final double BONUS_CENTER_4X4 = 10.7723415884;
-    public static final double LINE_BASE = 25.9396320145;
-    public static final double LINE_MULTI = 55.9424558245;
+    public static final double LINE_BASE = 45.0;
+    public static final double LINE_MULTI = 200.0;
     public static final double ALL_CLEAR_LOW_COMBO_BONUS = 718.3133349511;
     public static final double COMBO_BREAK_BASE = 74.1725413733;
     public static final double COMBO_BREAK_LOG = 417.9600180409;
@@ -58,7 +58,7 @@ public final class SolverWeights {
     public static final double PEN_NO_1X4 = 104.1625169794;
     public static final double PEN_NO_4X1 = 104.6180000635;
     public static final double PEN_MIN_GAP_5 = 259.8709810945;
-    public static final double PEN_MULTI_CLEAR_SPLIT = 104.9938113860;
+    public static final double PEN_MULTI_CLEAR_SPLIT = 160.0;
     public static final double PEN_ONE_5LINE = 1.1396193453;
     public static final double AMMO_5_ADJ_BONUS = 55.0418933449;
 }

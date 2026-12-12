@@ -31,8 +31,8 @@
   "pen_iso_empty": 142.4716844505,
   "pen_dead_end": 31.2500126501,
   "bonus_center_4x4": 10.7723415884,
-  "line_base": 25.9396320145,
-  "line_multi": 55.9424558245,
+  "line_base": 45.0,
+  "line_multi": 200.0,
   "all_clear_low_combo_bonus": 718.3133349511,
   "combo_break_base": 74.1725413733,
   "combo_break_log": 417.9600180409,
@@ -50,7 +50,7 @@
   "pen_no_1x4": 104.1625169794,
   "pen_no_4x1": 104.6180000635,
   "pen_min_gap_5": 259.8709810945,
-  "pen_multi_clear_split": 104.9938113860,
+  "pen_multi_clear_split": 160.0,
   "pen_one_5line": 1.1396193453,
   "ammo_5_adj_bonus": 55.0418933449
 }
