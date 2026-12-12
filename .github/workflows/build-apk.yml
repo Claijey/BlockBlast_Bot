@@ -37,6 +37,8 @@ jobs:
           javac -encoding UTF-8 -d /tmp/bb-java-test \
             android-app/src/com/blockblast/bot/SolverWeights.java \
             android-app/src/com/blockblast/bot/WeightSet.java \
+            android-app/src/com/blockblast/bot/V9Weights.java \
+            android-app/src/com/blockblast/bot/V9WeightSet.java \
             android-app/src/com/blockblast/bot/BlockBlastSolver.java \
             android-app/src/com/blockblast/bot/DeviceCalibration.java \
             android-app/src/com/blockblast/bot/BoardVision.java \

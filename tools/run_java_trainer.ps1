@@ -45,18 +45,23 @@ try {
     & $Javac -encoding UTF-8 -d $OutDir `
         "android-app\src\com\blockblast\bot\SolverWeights.java" `
         "android-app\src\com\blockblast\bot\WeightSet.java" `
+        "android-app\src\com\blockblast\bot\V9Weights.java" `
+        "android-app\src\com\blockblast\bot\V9WeightSet.java" `
         "android-app\src\com\blockblast\bot\BlockBlastSolver.java" `
         "android-app\src\com\blockblast\bot\DeviceCalibration.java" `
         "android-app\src\com\blockblast\bot\BoardVision.java" `
         "android-app\src\com\blockblast\bot\SyncMonitor.java" `
         "android-app\tests\SolverParityTest.java" `
         "java-trainer\LibtaskSimulator.java" `
+        "java-trainer\LibtaskSimulatorParityTest.java" `
         "java-trainer\JavaMarathonTrainer.java"
     if ($LASTEXITCODE -ne 0) { throw "javac compilation failed!" }
 
-    Write-Host "=== [2/3] Running SolverParityTest ===" -ForegroundColor Cyan
+    Write-Host "=== [2/3] Running SolverParityTest & LibtaskSimulatorParityTest ===" -ForegroundColor Cyan
     & $Java -cp $OutDir com.blockblast.bot.SolverParityTest
     if ($LASTEXITCODE -ne 0) { throw "SolverParityTest failed!" }
+    & $Java -cp $OutDir com.blockblast.bot.LibtaskSimulatorParityTest
+    if ($LASTEXITCODE -ne 0) { throw "LibtaskSimulatorParityTest failed!" }
 
     Write-Host "=== [3/3] Starting Java 17 Marathon Trainer ===" -ForegroundColor Green
     $JavaArgs = @("-server", "-Xmx4G", "-cp", $OutDir, "com.blockblast.bot.JavaMarathonTrainer", "--root", $Root, "--max-hours", "$MaxHours")

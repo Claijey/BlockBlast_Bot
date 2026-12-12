@@ -199,27 +199,34 @@ public final class BlockBlastSolver {
         return bit | (bit << 8) | (bit << 16) | (bit << 24) | (bit << 32);
     }
 
-    /** 7M-proven libtask.so O(1) bitboard evaluation. */
+    /** 7M-proven libtask.so O(1) bitboard evaluation using default V9Weights. */
     public static double evalBoard(long b, int combo, boolean highScoreRegime) {
+        return evalBoard(b, combo, highScoreRegime, V9WeightSet.DEFAULT);
+    }
+
+    /** Thread-safe 46-parameter O(1) bitboard evaluation (DEFAULT = exact Claijey 7M). */
+    public static double evalBoard(long b, int combo, boolean highScoreRegime, V9WeightSet w) {
         if (b == 0L) {
-            if (combo <= 2) return 900.0;
-            return -180.0 - 35.0 * Math.min(combo, 30);
+            if (combo <= 2) return w.emptyLowBonus;
+            return -w.emptyHighBase - w.emptyHighSlope * Math.min(combo, 30);
         }
 
         int cnt = Long.bitCount(b);
         double score;
         if (combo >= 3) {
+            double occCap = w.idealOccCap;
             if (cnt < 12) {
-                score = -9.0 * (12 - cnt);
-            } else if (cnt <= 26) {
-                score = -1.1 * (cnt - 12);
+                score = -w.occLowPen * (12 - cnt);
+            } else if (cnt <= occCap) {
+                score = -w.occMidSlope * (cnt - 12);
             } else {
-                int over = cnt - 26;
-                score = -15.4 - 4.2 * over - 1.15 * (over * over);
+                double baseHigh = -w.occMidSlope * (occCap - 12.0);
+                double over = cnt - occCap;
+                score = baseHigh - w.occOverLinear * over - w.occOverQuad * (over * over);
             }
         } else {
             int over = Math.max(0, cnt - 16);
-            score = -1.6 * cnt - 0.55 * (over * over);
+            score = -w.occLowComboLinear * cnt - w.occLowComboQuad * (over * over);
         }
 
         long empty = ~b;
@@ -245,45 +252,45 @@ public final class BlockBlastSolver {
 
         // Primary func_death_blcok (PID 24001) shield: keep 3x3, 1x5, and 5x1 open
         if (fit3x3 == 0) {
-            score -= 2800.0;
+            score -= w.penNo3x3;
         } else if (fit3x3 == 1) {
-            score -= 340.0;
+            score -= w.penOne3x3;
         } else {
-            score += Math.min(fit3x3, 10) * 20.0;
+            score += Math.min(fit3x3, 10) * w.bonus3x3;
         }
 
         if (fit1x5 == 0) {
-            score -= 1400.0;
-            if (e4h == 0L) score -= 600.0;
+            score -= w.penNo1x5;
+            if (e4h == 0L) score -= w.penNo1x4;
         } else if (fit1x5 == 1) {
-            score -= 100.0;
+            score -= w.penOne5line;
         } else {
-            score += Math.min(fit1x5, 10) * 11.0;
+            score += Math.min(fit1x5, 10) * w.bonus5line;
         }
 
         if (fit5x1 == 0) {
-            score -= 1400.0;
-            if (e4v == 0L) score -= 600.0;
+            score -= w.penNo5x1;
+            if (e4v == 0L) score -= w.penNo4x1;
         } else if (fit5x1 == 1) {
-            score -= 100.0;
+            score -= w.penOne5line;
         } else {
-            score += Math.min(fit5x1, 10) * 11.0;
+            score += Math.min(fit5x1, 10) * w.bonus5line;
         }
 
         if (fit3x3 == 1 && (fit1x5 == 1 || fit5x1 == 1)) {
             long fp3 = expand3x3Footprint(e3x3);
-            if (fit1x5 == 1 && (fp3 & expand1x5Footprint(e5h)) != 0L) score -= 180.0;
-            if (fit5x1 == 1 && (fp3 & expand5x1Footprint(e5v)) != 0L) score -= 180.0;
+            if (fit1x5 == 1 && (fp3 & expand1x5Footprint(e5h)) != 0L) score -= w.penShieldOverlap;
+            if (fit5x1 == 1 && (fp3 & expand5x1Footprint(e5v)) != 0L) score -= w.penShieldOverlap;
         }
 
         if (fit2x2 == 0) {
-            score -= 1500.0;
+            score -= w.penNo2x2;
         } else {
-            score += Math.min(fit2x2, 12) * 6.0;
+            score += Math.min(fit2x2, 12) * w.bonus2x2;
         }
 
-        if (e2x3 == 0L) score -= 500.0;
-        if (e3x2 == 0L) score -= 500.0;
+        if (e2x3 == 0L) score -= w.penNo2x3;
+        if (e3x2 == 0L) score -= w.penNo2x3;
 
         long e3hS16 = e3h >>> 16;
         long e3vS2 = e3v >>> 2;
@@ -291,12 +298,12 @@ public final class BlockBlastSolver {
                 + ((e3vS2 & e3hS16) != 0L ? 1 : 0)
                 + ((e3h & e3v) != 0L ? 1 : 0)
                 + ((e3h & e3vS2) != 0L ? 1 : 0);
-        score += lFits * 45.0;
-        if (lFits < 4) score -= (4 - lFits) * 180.0;
+        score += lFits * w.bonusL;
+        if (lFits < 4) score -= (4 - lFits) * w.penMissingL;
 
         int hTrans = Long.bitCount((b ^ (b >>> 1)) & NOT_COL7);
         int vTrans = Long.bitCount(b ^ (b >>> 8));
-        score -= 4.8 * (hTrans + vTrans);
+        score -= w.penTransition * (hTrans + vTrans);
 
         // Exact 1-, 2-, and 3-cell enclosed cavities (LimitSmallBlock defense)
         long nbrDown = empty >>> 8;
@@ -326,13 +333,13 @@ public final class BlockBlastSolver {
         long deg2 = empty & twoOrMore & ~threeOrMore;
         int iso3Cnt = Long.bitCount(deg2 & ~hasNonDeadNbr);
 
-        double holeMult = (highScoreRegime || combo >= 5) ? 1.45 : 1.0;
-        score -= (75.0 * holeMult) * Long.bitCount(iso0);
-        score -= (55.0 * holeMult) * iso2Cnt;
-        score -= (42.0 * holeMult) * iso3Cnt;
-        score -= 18.0 * Long.bitCount(deadEnds);
+        double holeMult = (highScoreRegime || combo >= 5) ? w.holeHighMult : 1.0;
+        score -= (w.penIso1 * holeMult) * Long.bitCount(iso0);
+        score -= (w.penIso2 * holeMult) * iso2Cnt;
+        score -= (w.penIso3 * holeMult) * iso3Cnt;
+        score -= w.penDeadEnd * Long.bitCount(deadEnds);
 
-        score += 4.5 * Long.bitCount(empty & CENTER_4X4);
+        score += w.bonusCenter4x4 * Long.bitCount(empty & CENTER_4X4);
 
         // Row & column gap analysis: staggered ready lines (capped at 3) + LimitHighCombo (minGap>=5)
         int minRowGap = 9, minColGap = 9;
@@ -348,12 +355,12 @@ public final class BlockBlastSolver {
                 int filled = BYTE_POP[rb];
                 if (filled == 7) {
                     readyLines++;
-                    readyBonus += (combo >= 2) ? 52.0 : 22.0;
+                    readyBonus += (combo >= 2) ? w.ready7High : (w.ready7High * 0.42);
                 } else if (filled == 6) {
                     readyLines++;
-                    readyBonus += (combo >= 2) ? 36.0 : 14.0;
+                    readyBonus += (combo >= 2) ? w.ready6High : (w.ready6High * 0.39);
                 } else if (filled == 5 && combo >= 3) {
-                    readyBonus += 16.0;
+                    readyBonus += w.ready5High;
                 }
             }
         }
@@ -366,12 +373,12 @@ public final class BlockBlastSolver {
                 int filled = BYTE_POP[cb];
                 if (filled == 7) {
                     readyLines++;
-                    readyBonus += (combo >= 2) ? 52.0 : 22.0;
+                    readyBonus += (combo >= 2) ? w.ready7High : (w.ready7High * 0.42);
                 } else if (filled == 6) {
                     readyLines++;
-                    readyBonus += (combo >= 2) ? 36.0 : 14.0;
+                    readyBonus += (combo >= 2) ? w.ready6High : (w.ready6High * 0.39);
                 } else if (filled == 5 && combo >= 3) {
-                    readyBonus += 16.0;
+                    readyBonus += w.ready5High;
                 }
             }
         }
@@ -381,34 +388,34 @@ public final class BlockBlastSolver {
         score += readyBonus;
 
         if (combo >= 3 && minRowGap >= 5 && minColGap >= 5) {
-            score -= 150.0;
+            score -= w.penMinGap5;
         }
         return score;
     }
 
-    private static double moveImmediateReward(int lines, long boardAfter, int newCombo, int startCombo) {
+    private static double moveImmediateReward(int lines, long boardAfter, int newCombo, int startCombo, V9WeightSet w) {
         if (lines == 0) return 0.0;
-        double comboScale = 1.0 + 0.14 * Math.min(newCombo, 40);
-        double pts = (115.0 * lines + 135.0 * (lines * (lines - 1) / 2.0)) * comboScale;
+        double comboScale = 1.0 + w.comboScaleSlope * Math.min(newCombo, 40);
+        double pts = (w.lineBase * lines + w.lineMulti * (lines * (lines - 1) / 2.0)) * comboScale;
         if (boardAfter == 0L && startCombo <= 2) {
             pts += 500.0;
         }
         return pts;
     }
 
-    private static double roundTerminalComboReward(int startCombo, int finalCombo, int finalMsc, int clearSteps) {
+    private static double roundTerminalComboReward(int startCombo, int finalCombo, int finalMsc, int clearSteps, V9WeightSet w) {
         double bonus = 0.0;
         if (startCombo > 0 && finalCombo == 0) {
-            bonus -= 450.0 + 65.0 * Math.min(startCombo, 50);
+            bonus -= w.comboBreakBase + w.comboBreakSlope * Math.min(startCombo, 50);
         } else if (finalCombo > startCombo) {
-            bonus += 300.0 + 32.0 * Math.min(finalCombo, 40);
+            bonus += w.comboKeepBase + w.comboKeepSlope * Math.min(finalCombo, 40);
         }
         if (finalCombo > 0) {
             int bufferLeft = Math.max(0, 2 - finalMsc);
-            bonus += bufferLeft * (35.0 + 6.0 * Math.min(finalCombo, 40));
+            bonus += bufferLeft * (w.bufferBase + w.bufferSlope * Math.min(finalCombo, 40));
         }
         if (clearSteps > 1) {
-            bonus -= 35.0 * (clearSteps - 1);
+            bonus -= w.penMultiClearSplit * (clearSteps - 1);
         }
         return bonus;
     }
@@ -488,21 +495,26 @@ public final class BlockBlastSolver {
     private static final Comparator<Cand> CAND_DESC = (a, b) -> Double.compare(b.score, a.score);
 
     public static SolveResult solveRound(long board, List<Piece> pieces, int startCombo, int startMsc) {
-        return solveRoundInternal(board, pieces, startCombo, startMsc, startCombo >= 5, false, 0);
+        return solveRoundInternal(board, pieces, startCombo, startMsc, startCombo >= 5, false, 0, V9WeightSet.DEFAULT);
     }
 
     public static SolveResult solveRound(
             long board, List<Piece> pieces, int startCombo, int startMsc, boolean highScoreRegime) {
-        return solveRoundInternal(board, pieces, startCombo, startMsc, highScoreRegime, false, 0);
+        return solveRoundInternal(board, pieces, startCombo, startMsc, highScoreRegime, false, 0, V9WeightSet.DEFAULT);
+    }
+
+    public static SolveResult solveRound(
+            long board, List<Piece> pieces, int startCombo, int startMsc, boolean highScoreRegime, V9WeightSet w) {
+        return solveRoundInternal(board, pieces, startCombo, startMsc, highScoreRegime, false, 0, w);
     }
 
     public static SolveResult solveRound(long board, List<Piece> pieces, int startCombo, int startMsc, WeightSet ignored) {
-        return solveRoundInternal(board, pieces, startCombo, startMsc, startCombo >= 5, false, 0);
+        return solveRoundInternal(board, pieces, startCombo, startMsc, startCombo >= 5, false, 0, V9WeightSet.DEFAULT);
     }
 
     private static SolveResult solveRoundInternal(
             long board, List<Piece> pieces, int startCombo, int startMsc,
-            boolean highScoreRegime, boolean exhaustive, int beamTier) {
+            boolean highScoreRegime, boolean exhaustive, int beamTier, V9WeightSet w) {
         int n = pieces.size();
         if (n == 0) {
             return new SolveResult(new ArrayList<>(), startCombo, startMsc, 0.0);
@@ -544,9 +556,9 @@ public final class BlockBlastSolver {
                     long b1 = mv[0];
                     int l1 = (int) mv[1];
                     stepCombo(startCombo, startMsc, l1, cs);
-                    double val = moveImmediateReward(l1, b1, cs[0], startCombo)
-                            + roundTerminalComboReward(startCombo, cs[0], cs[1], l1 > 0 ? 1 : 0)
-                            + evalBoard(b1, cs[0], highScoreRegime);
+                    double val = moveImmediateReward(l1, b1, cs[0], startCombo, w)
+                            + roundTerminalComboReward(startCombo, cs[0], cs[1], l1 > 0 ? 1 : 0, w)
+                            + evalBoard(b1, cs[0], highScoreRegime, w);
                     if (val > bestScore) {
                         bestScore = val;
                         bestPlan = Arrays.asList(new PlanStep(idx0, p0.r0, p0.c0, l1, b1));
@@ -563,8 +575,8 @@ public final class BlockBlastSolver {
                     long b1 = mv[0];
                     int l1 = (int) mv[1];
                     stepCombo(startCombo, startMsc, l1, cs);
-                    double rew1 = moveImmediateReward(l1, b1, cs[0], startCombo);
-                    double sc1 = rew1 + evalBoard(b1, cs[0], highScoreRegime);
+                    double rew1 = moveImmediateReward(l1, b1, cs[0], startCombo, w);
+                    double sc1 = rew1 + evalBoard(b1, cs[0], highScoreRegime, w);
                     cands1.add(new Cand(sc1, rew1, p0.r0, p0.c0, l1, b1, cs[0], cs[1]));
                 }
                 if (cands1.isEmpty()) continue;
@@ -578,9 +590,9 @@ public final class BlockBlastSolver {
                         int l2 = (int) mv[1];
                         stepCombo(c1.combo, c1.msc, l2, cs);
                         double val = c1.rew
-                                + moveImmediateReward(l2, b2, cs[0], startCombo)
-                                + roundTerminalComboReward(startCombo, cs[0], cs[1], cs1 + (l2 > 0 ? 1 : 0))
-                                + evalBoard(b2, cs[0], highScoreRegime);
+                                + moveImmediateReward(l2, b2, cs[0], startCombo, w)
+                                + roundTerminalComboReward(startCombo, cs[0], cs[1], cs1 + (l2 > 0 ? 1 : 0), w)
+                                + evalBoard(b2, cs[0], highScoreRegime, w);
                         if (val > bestScore) {
                             bestScore = val;
                             bestPlan = Arrays.asList(
@@ -601,8 +613,8 @@ public final class BlockBlastSolver {
                     long b1 = mv[0];
                     int l1 = (int) mv[1];
                     stepCombo(startCombo, startMsc, l1, cs);
-                    double rew1 = moveImmediateReward(l1, b1, cs[0], startCombo);
-                    double sc1 = rew1 + evalBoard(b1, cs[0], highScoreRegime);
+                    double rew1 = moveImmediateReward(l1, b1, cs[0], startCombo, w);
+                    double sc1 = rew1 + evalBoard(b1, cs[0], highScoreRegime, w);
                     cands1.add(new Cand(sc1, rew1, p0.r0, p0.c0, l1, b1, cs[0], cs[1]));
                 }
                 if (cands1.isEmpty()) continue;
@@ -617,8 +629,8 @@ public final class BlockBlastSolver {
                         long b2 = mv[0];
                         int l2 = (int) mv[1];
                         stepCombo(c1.combo, c1.msc, l2, cs);
-                        double rew12 = c1.rew + moveImmediateReward(l2, b2, cs[0], startCombo);
-                        double sc2 = rew12 + evalBoard(b2, cs[0], highScoreRegime);
+                        double rew12 = c1.rew + moveImmediateReward(l2, b2, cs[0], startCombo, w);
+                        double sc2 = rew12 + evalBoard(b2, cs[0], highScoreRegime, w);
                         cands2.add(new Cand(sc2, rew12, p1.r0, p1.c0, l2, b2, cs[0], cs[1]));
                     }
                     if (cands2.isEmpty()) continue;
@@ -641,9 +653,9 @@ public final class BlockBlastSolver {
                             int l3 = (int) mv[1];
                             stepCombo(c2.combo, c2.msc, l3, cs);
                             double val = c2.rew
-                                    + moveImmediateReward(l3, b3, cs[0], startCombo)
-                                    + roundTerminalComboReward(startCombo, cs[0], cs[1], cs12 + (l3 > 0 ? 1 : 0))
-                                    + evalBoard(b3, cs[0], highScoreRegime);
+                                    + moveImmediateReward(l3, b3, cs[0], startCombo, w)
+                                    + roundTerminalComboReward(startCombo, cs[0], cs[1], cs12 + (l3 > 0 ? 1 : 0), w)
+                                    + evalBoard(b3, cs[0], highScoreRegime, w);
                             if (val > bestScore) {
                                 bestScore = val;
                                 bestPlan = Arrays.asList(
@@ -662,16 +674,16 @@ public final class BlockBlastSolver {
         // Tiered InstinctHard & high-combo rescue
         if (!exhaustive && n >= 2) {
             if (bestPlan == null && beamTier < 2) {
-                return solveRoundInternal(board, pieces, startCombo, startMsc, highScoreRegime, true, 2);
+                return solveRoundInternal(board, pieces, startCombo, startMsc, highScoreRegime, true, 2, w);
             }
             if (beamTier == 0 && bestPlan != null) {
                 boolean brokeCombo = startCombo >= 2 && bestFinalCombo == 0;
                 boolean lostShields = !hasCoreShields(bestPlan.get(bestPlan.size() - 1).boardAfter);
                 if (brokeCombo && startCombo >= 15) {
-                    SolveResult ex = solveRoundInternal(board, pieces, startCombo, startMsc, highScoreRegime, true, 2);
+                    SolveResult ex = solveRoundInternal(board, pieces, startCombo, startMsc, highScoreRegime, true, 2, w);
                     if (ex.plan.size() >= bestPlan.size()) return ex;
                 } else if (brokeCombo || lostShields) {
-                    SolveResult rescue = solveRoundInternal(board, pieces, startCombo, startMsc, highScoreRegime, false, 1);
+                    SolveResult rescue = solveRoundInternal(board, pieces, startCombo, startMsc, highScoreRegime, false, 1, w);
                     if (rescue.plan.size() >= bestPlan.size()) return rescue;
                 }
             }
@@ -696,14 +708,14 @@ public final class BlockBlastSolver {
                         int l1 = (int) mv[1];
                         stepCombo(startCombo, startMsc, l1, cs);
                         int c1 = cs[0], m1 = cs[1];
-                        double r1 = moveImmediateReward(l1, b1, c1, startCombo) + pieces.get(i).ncells;
+                        double r1 = moveImmediateReward(l1, b1, c1, startCombo, w) + pieces.get(i).ncells;
                         for (Placement p1 : placementsByIdx.get(j)) {
                             if ((b1 & p1.mask) != 0L) continue;
                             applyMove(b1, p1.mask, mv);
                             long b2 = mv[0];
                             int l2 = (int) mv[1];
                             stepCombo(c1, m1, l2, cs);
-                            double s2 = r1 + moveImmediateReward(l2, b2, cs[0], startCombo) + pieces.get(j).ncells;
+                            double s2 = r1 + moveImmediateReward(l2, b2, cs[0], startCombo, w) + pieces.get(j).ncells;
                             if (s2 > bestS2) {
                                 bestS2 = s2;
                                 bestP2 = Arrays.asList(
@@ -729,7 +741,7 @@ public final class BlockBlastSolver {
                 long b1 = mv[0];
                 int l1 = (int) mv[1];
                 stepCombo(startCombo, startMsc, l1, cs);
-                double s1 = moveImmediateReward(l1, b1, cs[0], startCombo) + pieces.get(i).ncells;
+                double s1 = moveImmediateReward(l1, b1, cs[0], startCombo, w) + pieces.get(i).ncells;
                 if (s1 > bestS1) {
                     bestS1 = s1;
                     bestP1 = Arrays.asList(new PlanStep(i, p0.r0, p0.c0, l1, b1));

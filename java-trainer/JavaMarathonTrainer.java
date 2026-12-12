@@ -44,34 +44,37 @@ public final class JavaMarathonTrainer {
     }
 
     private static final StageConfig[] OPTIMAL_STAGES = {
-        new StageConfig("stage1_400r", 400, 24, 100, new LibtaskSimulator.Mode[] {
-            LibtaskSimulator.Mode.LIBTASK_FULL, LibtaskSimulator.Mode.LIBTASK_FULL,
-            LibtaskSimulator.Mode.LIBTASK_FULL, LibtaskSimulator.Mode.LIBTASK_FULL,
-            LibtaskSimulator.Mode.LIBTASK_FULL, LibtaskSimulator.Mode.LIBTASK_FULL,
-            LibtaskSimulator.Mode.LIBTASK_FULL, LibtaskSimulator.Mode.LIBTASK_FULL,
-            LibtaskSimulator.Mode.SOLVABLE_REALISTIC, LibtaskSimulator.Mode.SOLVABLE_REALISTIC,
-            LibtaskSimulator.Mode.UNIFORM_HARD, LibtaskSimulator.Mode.UNIFORM_HARD
+        new StageConfig("stage1_400r", 400, 24, 90, new LibtaskSimulator.Mode[] {
+            LibtaskSimulator.Mode.REAL_GENEROUS, LibtaskSimulator.Mode.REAL_GENEROUS,
+            LibtaskSimulator.Mode.REAL_GENEROUS,
+            LibtaskSimulator.Mode.REAL_BALANCED, LibtaskSimulator.Mode.REAL_BALANCED,
+            LibtaskSimulator.Mode.REAL_BALANCED, LibtaskSimulator.Mode.REAL_BALANCED,
+            LibtaskSimulator.Mode.REAL_BALANCED, LibtaskSimulator.Mode.REAL_BALANCED,
+            LibtaskSimulator.Mode.REAL_HARD, LibtaskSimulator.Mode.REAL_HARD,
+            LibtaskSimulator.Mode.REAL_HARD
         }),
-        new StageConfig("stage2_1000r", 1000, 24, 100, new LibtaskSimulator.Mode[] {
-            LibtaskSimulator.Mode.LIBTASK_FULL, LibtaskSimulator.Mode.LIBTASK_FULL,
-            LibtaskSimulator.Mode.LIBTASK_FULL, LibtaskSimulator.Mode.LIBTASK_FULL,
-            LibtaskSimulator.Mode.LIBTASK_FULL, LibtaskSimulator.Mode.LIBTASK_FULL,
-            LibtaskSimulator.Mode.LIBTASK_FULL, LibtaskSimulator.Mode.SOLVABLE_REALISTIC,
-            LibtaskSimulator.Mode.SOLVABLE_REALISTIC, LibtaskSimulator.Mode.UNIFORM_HARD
+        new StageConfig("stage2_900r", 900, 24, 90, new LibtaskSimulator.Mode[] {
+            LibtaskSimulator.Mode.REAL_GENEROUS, LibtaskSimulator.Mode.REAL_GENEROUS,
+            LibtaskSimulator.Mode.REAL_BALANCED, LibtaskSimulator.Mode.REAL_BALANCED,
+            LibtaskSimulator.Mode.REAL_BALANCED, LibtaskSimulator.Mode.REAL_BALANCED,
+            LibtaskSimulator.Mode.REAL_BALANCED,
+            LibtaskSimulator.Mode.REAL_HARD, LibtaskSimulator.Mode.REAL_HARD,
+            LibtaskSimulator.Mode.REAL_HARD
         }),
-        new StageConfig("stage3_2000r", 2000, 20, 120, new LibtaskSimulator.Mode[] {
-            LibtaskSimulator.Mode.LIBTASK_FULL, LibtaskSimulator.Mode.LIBTASK_FULL,
-            LibtaskSimulator.Mode.LIBTASK_FULL, LibtaskSimulator.Mode.LIBTASK_FULL,
-            LibtaskSimulator.Mode.LIBTASK_FULL, LibtaskSimulator.Mode.LIBTASK_FULL,
-            LibtaskSimulator.Mode.LIBTASK_FULL, LibtaskSimulator.Mode.LIBTASK_FULL,
-            LibtaskSimulator.Mode.SOLVABLE_REALISTIC, LibtaskSimulator.Mode.SOLVABLE_REALISTIC
+        new StageConfig("stage3_1500r", 1500, 20, 100, new LibtaskSimulator.Mode[] {
+            LibtaskSimulator.Mode.REAL_GENEROUS, LibtaskSimulator.Mode.REAL_GENEROUS,
+            LibtaskSimulator.Mode.REAL_BALANCED, LibtaskSimulator.Mode.REAL_BALANCED,
+            LibtaskSimulator.Mode.REAL_BALANCED, LibtaskSimulator.Mode.REAL_BALANCED,
+            LibtaskSimulator.Mode.REAL_BALANCED,
+            LibtaskSimulator.Mode.REAL_HARD, LibtaskSimulator.Mode.REAL_HARD,
+            LibtaskSimulator.Mode.REAL_HARD
         })
     };
 
     private static final StageConfig[] SMOKE_STAGES = {
         new StageConfig("smoke_200r", 200, 8, 2, new LibtaskSimulator.Mode[] {
-            LibtaskSimulator.Mode.LIBTASK_FULL, LibtaskSimulator.Mode.LIBTASK_FULL,
-            LibtaskSimulator.Mode.SOLVABLE_REALISTIC
+            LibtaskSimulator.Mode.REAL_GENEROUS, LibtaskSimulator.Mode.REAL_BALANCED,
+            LibtaskSimulator.Mode.REAL_HARD
         })
     };
 
@@ -98,9 +101,9 @@ public final class JavaMarathonTrainer {
     }
 
     private static CandScore evalCandidate(
-            int idx, WeightSet w, long baseSeed, StageConfig cfg) {
+            int idx, V9WeightSet w, long baseSeed, StageConfig cfg) {
         int n = cfg.modes.length;
-        double sumLogScore = 0.0, sumLogCombo = 0.0, sumSurv = 0.0;
+        double sumLogScore = 0.0, sumLogRate = 0.0, sumLogCombo = 0.0, sumSurv = 0.0;
         double sumScore = 0.0, sumCombo = 0.0, sumRounds = 0.0, sumBreaks = 0.0, sumBigBlasts = 0.0;
         long totNanos = 0L;
         int totCalls = 0;
@@ -108,7 +111,9 @@ public final class JavaMarathonTrainer {
         for (int g = 0; g < n; g++) {
             LibtaskSimulator.EpisodeResult r =
                     LibtaskSimulator.runEpisode(w, baseSeed + g * 1009L, cfg.modes[g], cfg.maxRounds);
+            double rate = (double) r.score / Math.max(1, r.rounds);
             sumLogScore += Math.log10(Math.max(100.0, r.score));
+            sumLogRate += Math.log10(Math.max(10.0, rate));
             sumLogCombo += Math.log10(Math.max(1.0, r.maxCombo));
             sumSurv += (double) r.rounds / cfg.maxRounds;
             sumScore += r.score;
@@ -121,11 +126,14 @@ public final class JavaMarathonTrainer {
         }
 
         double meanLogScore = sumLogScore / n;
+        double meanLogRate = sumLogRate / n;
         double meanLogCombo = sumLogCombo / n;
         double meanSurv = sumSurv / n;
         double meanBreaks = sumBreaks / n;
         double meanBigBlasts = sumBigBlasts / n;
-        double fit = meanLogScore + 0.30 * meanLogCombo + 0.55 * meanSurv + 0.15 * Math.log10(1.0 + meanBigBlasts) - 0.03 * meanBreaks;
+        // Optimizes BOTH speed (Pts/Round) and marathon score + Big Blasts + survival!
+        double fit = 0.55 * meanLogScore + 0.45 * meanLogRate + 0.25 * meanLogCombo
+                + 0.40 * meanSurv + 0.15 * Math.log10(1.0 + meanBigBlasts) - 0.02 * meanBreaks;
         double msPerRound = (totCalls > 0) ? (totNanos / 1e6 / totCalls) : 0.0;
         return new CandScore(fit, idx, sumScore / n, sumCombo / n, sumRounds / n, meanBreaks, meanBigBlasts, msPerRound);
     }
@@ -185,19 +193,25 @@ public final class JavaMarathonTrainer {
     }
 
     private static void runFinalHoldoutValidation(
-            ExecutorService pool, WeightSet baseW, WeightSet bestW, int games, int maxRounds) throws Exception {
+            ExecutorService pool, V9WeightSet baseW, V9WeightSet bestW, int games, int maxRounds) throws Exception {
         System.out.println("\n================================================================================");
-        System.out.printf(Locale.US, "FINAL BLIND HOLD-OUT A/B VALIDATION (%d games x %d rounds, libtask_full)%n", games, maxRounds);
+        System.out.printf(Locale.US, "FINAL BLIND HOLD-OUT A/B VALIDATION (%d games x %d rounds, real libtask.so v11160)%n", games, maxRounds);
         System.out.println("================================================================================");
 
-        WeightSet[] ws = {baseW, bestW};
-        String[] labels = {"v6.2 Baseline", "v7.0 BigBlast"};
+        V9WeightSet[] ws = {baseW, bestW};
+        String[] labels = {"Claijey v8.1 ", "v9.0 Champion"};
+        LibtaskSimulator.Mode[] holdModes = {
+            LibtaskSimulator.Mode.REAL_GENEROUS,
+            LibtaskSimulator.Mode.REAL_BALANCED,
+            LibtaskSimulator.Mode.REAL_HARD
+        };
         for (int wi = 0; wi < 2; wi++) {
-            final WeightSet curW = ws[wi];
+            final V9WeightSet curW = ws[wi];
             List<Callable<LibtaskSimulator.EpisodeResult>> tasks = new ArrayList<>(games);
             for (int g = 0; g < games; g++) {
                 final long seed = 900000L + g * 31L;
-                tasks.add(() -> LibtaskSimulator.runEpisode(curW, seed, LibtaskSimulator.Mode.LIBTASK_FULL, maxRounds));
+                final LibtaskSimulator.Mode m = holdModes[g % holdModes.length];
+                tasks.add(() -> LibtaskSimulator.runEpisode(curW, seed, m, maxRounds));
             }
             List<Future<LibtaskSimulator.EpisodeResult>> futs = pool.invokeAll(tasks);
             long[] scores = new long[games];
@@ -216,9 +230,10 @@ public final class JavaMarathonTrainer {
             Arrays.sort(scores);
             long med = scores[games / 2];
             long maxSc = scores[games - 1];
+            double ptsPerRnd = sumScore / Math.max(1.0, sumRnd);
             System.out.printf(Locale.US,
-                    "%s | AvgScore=%,11.0f | MedScore=%,11d | MaxScore=%,11d | AvgCombo=%6.1f | BB3+=%5.1f | Surv=%5.1f%% | Brk=%4.2f%n",
-                    labels[wi], sumScore / games, med, maxSc, sumCombo / games, sumBB / games, 100.0 * survived / games, sumBrk / games);
+                    "%s | Avg=%,11.0f | Med=%,11d | Max=%,11d | Pts/R=%6.1f | Combo=%5.1f | BB3+=%5.1f | Surv=%5.1f%% | Brk=%4.1f%n",
+                    labels[wi], sumScore / games, med, maxSc, ptsPerRnd, sumCombo / games, sumBB / games, 100.0 * survived / games, sumBrk / games);
         }
     }
 
@@ -241,20 +256,20 @@ public final class JavaMarathonTrainer {
         }
 
         File root = new File(rootDir);
-        File outJson = new File(root, "weights_v5_best.json");
-        File outJava = new File(root, "android-app/src/com/blockblast/bot/SolverWeights.java");
-        File stateFile = new File(root, "checkpoints/java_cma_state.txt");
-        File historyFile = new File(root, "checkpoints/java_cma_history.csv");
+        File outJson = new File(root, "weights_v9_best.json");
+        File outJava = new File(root, "android-app/src/com/blockblast/bot/V9Weights.java");
+        File stateFile = new File(root, "checkpoints/java_v9_cma_state.txt");
+        File historyFile = new File(root, "checkpoints/java_v9_cma_history.csv");
 
         StageConfig[] stages = smoke ? SMOKE_STAGES : OPTIMAL_STAGES;
-        int dim = WeightSet.DIM;
+        int dim = V9WeightSet.DIM;
 
         int stageIdx = 0;
         int genInStage = 0;
         int totalGens = 0;
         double sigma = 0.14;
         double bestFit = -1e9;
-        double[] mean = WeightSet.DEFAULT.encodeNormalized();
+        double[] mean = V9WeightSet.DEFAULT.encodeNormalized();
         double[] diagStd = new double[dim];
         Arrays.fill(diagStd, 1.0);
         double[] ps = new double[dim];
@@ -285,7 +300,7 @@ public final class JavaMarathonTrainer {
         double chiN = Math.sqrt(dim) * (1.0 - 1.0 / (4.0 * dim) + 1.0 / (21.0 * dim * dim));
 
         System.out.println("================================================================================");
-        System.out.printf(Locale.US, "Block Blast v5.0 Java 17 Marathon Trainer | dim=%d | threads=%d | budget=%.1fh%n",
+        System.out.printf(Locale.US, "Block Blast v9.0 Java 17 Real-Libtask Trainer (Gen 0 = Claijey 7M) | dim=%d | threads=%d | budget=%.1fh%n",
                 dim, workers, maxHours);
         System.out.println("================================================================================");
 
@@ -348,7 +363,7 @@ public final class JavaMarathonTrainer {
                     List<Callable<CandScore>> tasks = new ArrayList<>(lam);
                     for (int c = 0; c < lam; c++) {
                         final int ci = c;
-                        final WeightSet cw = WeightSet.decodeNormalized(xs[ci]);
+                        final V9WeightSet cw = V9WeightSet.decodeNormalized(xs[ci]);
                         tasks.add(() -> evalCandidate(ci, cw, baseSeed, cfg));
                     }
 
@@ -364,9 +379,9 @@ public final class JavaMarathonTrainer {
                         bestX = Arrays.copyOf(xs[top.idx], dim);
                         newRecord = true;
                         if (!smoke) {
-                            WeightSet bestW = WeightSet.decodeNormalized(bestX);
+                            V9WeightSet bestW = V9WeightSet.decodeNormalized(bestX);
                             bestW.saveJson(outJson);
-                            bestW.exportJavaConstants(outJava, "weights_v5_best.json (" + cfg.name + " gen " + (genInStage + 1) + ")");
+                            bestW.exportJavaConstants(outJava, "weights_v9_best.json (" + cfg.name + " gen " + (genInStage + 1) + ")");
                         }
                     }
 
@@ -433,8 +448,8 @@ public final class JavaMarathonTrainer {
             }
 
             if (!smoke) {
-                runFinalHoldoutValidation(pool, WeightSet.DEFAULT, WeightSet.decodeNormalized(bestX), 48, 2000);
-                System.out.println("\nDONE! Best weights saved to weights_v5_best.json and SolverWeights.java.");
+                runFinalHoldoutValidation(pool, V9WeightSet.DEFAULT, V9WeightSet.decodeNormalized(bestX), 48, 1500);
+                System.out.println("\nDONE! Best v9.0 weights saved to weights_v9_best.json and V9Weights.java.");
             } else {
                 System.out.println("\nSMOKE TEST PASSED!");
             }
