@@ -1183,7 +1183,9 @@ public class BlockBlastAccessibilityService extends AccessibilityService {
                 boolean replanned = false;
                 final int preRoundCombo = combo;
                 final int preRoundMsc = movesSinceClear;
-                boolean batchMode = false;
+                boolean batchMode = (prof == SyncMonitor.SpeedProfile.TURBO)
+                        && cal.dragCalibrated
+                        && syncMonitor.canBatchRound(board, combo);
 
                 for (int i = 0; i < plan.size(); i++) {
                     if (stopRequested) return "Kullanıcı durdurdu";

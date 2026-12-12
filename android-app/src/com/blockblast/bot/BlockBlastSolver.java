@@ -449,7 +449,8 @@ public final class BlockBlastSolver {
 
     private static double moveImmediateReward(int lines, long boardAfter, int streakBefore, WeightSet w) {
         if (lines == 0) return 0.0;
-        double pts = w.lineBase * lines + w.lineMulti * (lines * (lines - 1) / 2.0);
+        double multiScale = 1.0 + 0.04 * Math.min(streakBefore, 40);
+        double pts = w.lineBase * lines + w.lineMulti * (lines * (lines - 1) / 2.0) * multiScale;
         if (lines >= 3) {
             double comboBoost = 1.0 + 0.015 * Math.min(streakBefore, 200);
             pts += 0.35 * w.lineMulti * (lines - 2) * comboBoost;

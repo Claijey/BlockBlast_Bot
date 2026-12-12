@@ -12,7 +12,7 @@ public final class SyncMonitor {
     public enum SpeedProfile {
         SAFE("Güvenli", 250L, 400L, 600L, 340L),
         BALANCED("Dengeli", 190L, 280L, 450L, 210L),
-        TURBO("Turbo", 150L, 210L, 360L, 155L);
+        TURBO("Turbo", 175L, 240L, 400L, 165L);
 
         public final String label;
         public final long dragDurationMs;
