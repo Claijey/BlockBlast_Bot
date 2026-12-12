@@ -10,9 +10,9 @@ import java.util.Deque;
 public final class SyncMonitor {
 
     public enum SpeedProfile {
-        SAFE("Güvenli", 260L, 420L, 620L, 380L),
-        BALANCED("Dengeli", 210L, 320L, 480L, 260L),
-        TURBO("Turbo", 165L, 240L, 380L, 190L);
+        SAFE("Güvenli", 250L, 400L, 600L, 340L),
+        BALANCED("Dengeli", 190L, 280L, 450L, 210L),
+        TURBO("Turbo", 150L, 210L, 360L, 155L);
 
         public final String label;
         public final long dragDurationMs;
@@ -65,8 +65,12 @@ public final class SyncMonitor {
     public synchronized boolean shouldVerifyEveryStep(long board, int combo) {
         if (currentProfile == SpeedProfile.SAFE) return true;
         if (recentSyncIssues > 0) return true;
-        if (combo >= 15) return true;
-        return Long.bitCount(board) >= 36;
+        if (Long.bitCount(board) >= 32) return true;
+        return false;
+    }
+
+    public synchronized boolean canBatchRound(long board, int combo) {
+        return !shouldVerifyEveryStep(board, combo);
     }
 
     /** Record expected vs actual board; returns true if synced, false if mismatch occurred. */

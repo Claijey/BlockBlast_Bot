@@ -1546,7 +1546,8 @@ def eval_board(
         if cnt < 10:
             diff_low = 10.0 - weights.ideal_occ_center
             base_low = -weights.occ_combo_quad * (diff_low * diff_low)
-            score = base_low - (10 - cnt) * weights.ammo_scarcity_pen
+            scarcity_mult = 1.35 if streak >= 15 else 1.0
+            score = base_low - (10 - cnt) * weights.ammo_scarcity_pen * scarcity_mult
         elif cnt <= 24:
             diff = cnt - weights.ideal_occ_center
             score = -weights.occ_combo_quad * (diff * diff)
@@ -1759,21 +1760,32 @@ def eval_board(
 
 
 def move_immediate_reward(lines, board_after, combo_state_before=None, weights: EvalWeights = DEFAULT_WEIGHTS):
-    """Reward for clearing lines (encourages multi-line clears; gates All-Clear bonus on low combo)."""
+    """Reward for clearing lines (encourages super-linear multi-line clears; gates All-Clear on low combo)."""
     if lines == 0:
         return 0.0
     streak = combo_state_before.streak if combo_state_before is not None else 0
     pts = weights.line_base * lines + weights.line_multi * (lines * (lines - 1) / 2.0)
+    if lines >= 3:
+        combo_boost = 1.0 + 0.015 * min(streak, 200)
+        pts += 0.35 * weights.line_multi * (lines - 2) * combo_boost
     if board_after == 0 and streak < 3:
         pts += weights.all_clear_low_combo_bonus
     return pts
 
 
 def combo_break_penalty(lost_streak: int, weights: EvalWeights = DEFAULT_WEIGHTS) -> float:
-    """Penalty for breaking an active combo streak (kept below fit_3x3==0 death penalty)."""
+    """Penalty for breaking an active combo streak (scales up for 30..200+ while staying below pen_no_3x3)."""
     if lost_streak <= 0:
         return 0.0
-    return min(weights.combo_break_cap, weights.combo_break_base + weights.combo_break_log * math.log2(1.0 + lost_streak))
+    base_pen = min(
+        weights.combo_break_cap,
+        weights.combo_break_base + weights.combo_break_log * math.log2(1.0 + lost_streak),
+    )
+    if lost_streak >= 30:
+        extra = min(650.0, 2.8 * (lost_streak - 29))
+        safe_max = max(weights.combo_break_cap, weights.pen_no_3x3 - 250.0)
+        return min(safe_max, base_pen + extra)
+    return base_pen
 
 
 def combo_buffer_bonus(final_state: ComboState, weights: EvalWeights = DEFAULT_WEIGHTS) -> float:

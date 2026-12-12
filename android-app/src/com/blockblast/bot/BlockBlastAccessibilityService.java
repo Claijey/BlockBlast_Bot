@@ -1176,10 +1176,14 @@ public class BlockBlastAccessibilityService extends AccessibilityService {
                 BotState.log(String.format(Locale.US, "R%03d [%s] | occ=%d C%d m%d | %dms | %s",
                         roundsDone, prof.label, occStart, combo, movesSinceClear, solveMs, planDesc.toString()));
 
-                // --- 4. STEP-BY-STEP DRAGGING + CLOSED-LOOP VERIFICATION ---
+                // --- 4. DRAGGING + SMART BATCH / CLOSED-LOOP VERIFICATION ---
                 long liveBoard = board;
                 int remainingPiecesInTray = pieces.size();
                 boolean replanned = false;
+                boolean batchMode = cal.dragCalibrated
+                        && verifyFails == 0
+                        && plan.size() > 1
+                        && syncMonitor.canBatchRound(board, combo);
 
                 for (int i = 0; i < plan.size(); i++) {
                     if (stopRequested) return "Kullanıcı durdurdu";
@@ -1191,7 +1195,7 @@ public class BlockBlastAccessibilityService extends AccessibilityService {
 
                     String moveTag = String.format(Locale.US, "R%d [%d/%d] s%d(%dx%d)->(%d,%d)",
                             roundsDone, i + 1, plan.size(), st.pieceIdx, pc.h, pc.w, st.r0, st.c0);
-                    setPhase(BotState.Phase.DRAGGING, moveTag);
+                    setPhase(BotState.Phase.DRAGGING, (batchMode ? "⚡ " : "") + moveTag);
 
                     long extraHoldMs = (verifyFails > 0) ? (50L * Math.min(verifyFails, 3)) : 0L;
                     boolean twoStageNow = useTwoStageDrag;
@@ -1215,7 +1219,24 @@ public class BlockBlastAccessibilityService extends AccessibilityService {
 
                     // --- 5. POST-MOVE VERIFICATION ---
                     boolean isLastPieceOfTray = (remainingPiecesInTray <= 1);
+                    boolean isLastPlanStep = (i == plan.size() - 1);
                     boolean expectClear = (st.lines > 0);
+
+                    // Fast batch mode: skip intermediate takeScreenshot() on safe calibrated boards!
+                    if (batchMode && !isLastPlanStep) {
+                        long waitMs = expectClear ? prof.postClearSleepMs : prof.interMoveSleepMs;
+                        if (!sleepInterruptible(waitMs)) {
+                            return "Kullanıcı durdurdu";
+                        }
+                        liveBoard = st.boardAfter;
+                        remainingPiecesInTray--;
+                        BlockBlastSolver.stepCombo(combo, movesSinceClear, st.lines, cmTmp);
+                        combo = cmTmp[0];
+                        movesSinceClear = cmTmp[1];
+                        estScore += BlockBlastSolver.estimateStepPoints(pc.ncells, st.lines, combo, st.boardAfter);
+                        BotState.updateStats(roundsDone, combo, movesSinceClear, estScore, Long.bitCount(st.boardAfter));
+                        continue;
+                    }
 
                     if (!sleepInterruptible(expectClear ? prof.postClearSleepMs : prof.postPlainSleepMs)) {
                         return "Kullanıcı durdurdu";

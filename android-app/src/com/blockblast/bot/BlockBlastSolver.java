@@ -224,7 +224,8 @@ public final class BlockBlastSolver {
         } else if (cnt < 10) {
             double diffLow = 10.0 - SolverWeights.IDEAL_OCC_CENTER;
             double baseLow = -SolverWeights.OCC_COMBO_QUAD * (diffLow * diffLow);
-            score = baseLow - (10 - cnt) * SolverWeights.AMMO_SCARCITY_PEN;
+            double scarcityMult = (streak >= 15) ? 1.35 : 1.0;
+            score = baseLow - (10 - cnt) * SolverWeights.AMMO_SCARCITY_PEN * scarcityMult;
         } else if (cnt <= 24) {
             double diff = cnt - SolverWeights.IDEAL_OCC_CENTER;
             score = -SolverWeights.OCC_COMBO_QUAD * (diff * diff);
@@ -425,6 +426,11 @@ public final class BlockBlastSolver {
     private static double moveImmediateReward(int lines, long boardAfter, int streakBefore) {
         if (lines == 0) return 0.0;
         double pts = SolverWeights.LINE_BASE * lines + SolverWeights.LINE_MULTI * (lines * (lines - 1) / 2.0);
+        // Super-linear libtask.so multi-clear incentive (3x = 60*C, 4x = 120*C)
+        if (lines >= 3) {
+            double comboBoost = 1.0 + 0.015 * Math.min(streakBefore, 200);
+            pts += 0.35 * SolverWeights.LINE_MULTI * (lines - 2) * comboBoost;
+        }
         if (boardAfter == 0L && streakBefore < 3) {
             pts += SolverWeights.ALL_CLEAR_LOW_COMBO_BONUS;
         }
@@ -433,9 +439,16 @@ public final class BlockBlastSolver {
 
     private static double comboBreakPenalty(int lostStreak) {
         if (lostStreak <= 0) return 0.0;
-        return Math.min(
+        double basePen = Math.min(
                 SolverWeights.COMBO_BREAK_CAP,
                 SolverWeights.COMBO_BREAK_BASE + SolverWeights.COMBO_BREAK_LOG * log2(1.0 + lostStreak));
+        // Protect massive streaks (30..200+) fiercely while ALWAYS staying strictly below PEN_NO_3X3
+        if (lostStreak >= 30) {
+            double extra = Math.min(650.0, 2.8 * (lostStreak - 29));
+            double safeMax = Math.max(SolverWeights.COMBO_BREAK_CAP, SolverWeights.PEN_NO_3X3 - 250.0);
+            return Math.min(safeMax, basePen + extra);
+        }
+        return basePen;
     }
 
     private static double comboKeepReward(int newStreak) {
@@ -536,12 +549,12 @@ public final class BlockBlastSolver {
         if (exhaustive || beamTier >= 2) {
             k1Top = 999; k1Clr = 0; k2Top = 999; k2Clr = 0;
         } else if (beamTier == 1) {
-            k1Top = 32; k1Clr = 10; k2Top = 18; k2Clr = 6;
+            k1Top = 40; k1Clr = 14; k2Top = 24; k2Clr = 10;
         } else {
-            k1Top = 16; k1Clr = 4; k2Top = 10; k2Clr = 3;
+            k1Top = 28; k1Clr = 8; k2Top = 16; k2Clr = 5;
         }
         boolean urgentStep1 = (!exhaustive) && beamTier < 2 && s0Streak > 0 && s0Msc >= 2;
-        int effK1Clr = urgentStep1 ? Math.max(k1Clr, 10) : k1Clr;
+        int effK1Clr = urgentStep1 ? Math.max(k1Clr, 14) : k1Clr;
 
         double bestScore = -1e18;
         List<PlanStep> bestPlan = null;
@@ -651,7 +664,7 @@ public final class BlockBlastSolver {
                     }
                     if (cands2.isEmpty()) continue;
                     int effK2Clr = ((!exhaustive) && beamTier < 2 && c1.streak > 0 && c1.msc >= 2)
-                            ? Math.max(k2Clr, 10)
+                            ? Math.max(k2Clr, 12)
                             : k2Clr;
                     List<Cand> kept2 = selectBeam(cands2, k2Top, effK2Clr);
 
@@ -690,15 +703,21 @@ public final class BlockBlastSolver {
             }
         }
 
-        // Tiered auto-retry (InstinctHard rescue)
+        // Tiered auto-retry: full exhaustive if no plan OR high combo (>=15) broke; wide tier-1 otherwise
         if (!exhaustive && n >= 2) {
             if (bestPlan == null && beamTier < 2) {
                 return solveRoundInternal(board, pieces, s0Streak, s0Msc, true, 2);
             }
             if (beamTier == 0 && bestPlan != null) {
+                boolean brokeHighCombo = s0Streak >= 15 && bestEndStreak == 0;
                 boolean brokeCombo = s0Streak >= 3 && bestEndStreak == 0;
                 boolean lostShields = !hasCoreShields(bestPlan.get(bestPlan.size() - 1).boardAfter);
-                if (brokeCombo || lostShields) {
+                if (brokeHighCombo) {
+                    SolveResult exRescue = solveRoundInternal(board, pieces, s0Streak, s0Msc, true, 2);
+                    if (exRescue.plan.size() >= bestPlan.size()) {
+                        return exRescue;
+                    }
+                } else if (brokeCombo || lostShields) {
                     SolveResult rescue = solveRoundInternal(board, pieces, s0Streak, s0Msc, false, 1);
                     if (rescue.plan.size() >= bestPlan.size()) {
                         return rescue;
