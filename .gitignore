@@ -1,6 +1,11 @@
 __pycache__/
 *.pyc
+debug_dumps/
+debug_screens/
+run_state.json
+run_state.json.tmp
+*.jsonl
+weights_best.json
 android-app/build/
+android-app/debug.keystore
 *.apk
-*.idsig
-*.keystore

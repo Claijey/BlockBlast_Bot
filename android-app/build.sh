@@ -2,7 +2,18 @@
 set -euo pipefail
 
 PROJECT_DIR="$(cd "$(dirname "$0")" && pwd)"
-ANDROID_JAR="${ANDROID_JAR:-$HOME/antigravity/blissful-borg/android-sdk/android.jar}"
+if [ -z "${ANDROID_JAR:-}" ]; then
+    for cand in \
+        "${ANDROID_SDK_ROOT:-}/platforms"/android-*/android.jar \
+        "${ANDROID_HOME:-}/platforms"/android-*/android.jar \
+        /usr/local/lib/android/sdk/platforms/android-*/android.jar \
+        "$HOME/Android/Sdk/platforms"/android-*/android.jar \
+        "$HOME/antigravity/blissful-borg/android-sdk/android.jar"; do
+        if [ -f "$cand" ]; then
+            ANDROID_JAR="$cand"
+        fi
+    done
+fi
 
 if [ ! -f "$ANDROID_JAR" ]; then
     echo "ERROR: android.jar not found at $ANDROID_JAR" >&2

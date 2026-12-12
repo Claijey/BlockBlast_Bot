@@ -42,6 +42,9 @@ public class MainActivity extends Activity implements BotState.Listener {
     private Button btnAutostartSettings;
     private Button btnToggleBot;
     private Button btnToggleOverlay;
+    private Button btnSpeedProfile;
+    private Button btnRecalibrate;
+    private TextView tvCalStatus;
     private TextView tvRound;
     private TextView tvCombo;
     private TextView tvScore;
@@ -79,6 +82,9 @@ public class MainActivity extends Activity implements BotState.Listener {
         btnAutostartSettings = findViewById(R.id.btnAutostartSettings);
         btnToggleBot = findViewById(R.id.btnToggleBot);
         btnToggleOverlay = findViewById(R.id.btnToggleOverlay);
+        btnSpeedProfile = findViewById(R.id.btnSpeedProfile);
+        btnRecalibrate = findViewById(R.id.btnRecalibrate);
+        tvCalStatus = findViewById(R.id.tvCalStatus);
         tvRound = findViewById(R.id.tvRound);
         tvCombo = findViewById(R.id.tvCombo);
         tvScore = findViewById(R.id.tvScore);
@@ -114,6 +120,34 @@ public class MainActivity extends Activity implements BotState.Listener {
             svc.toggleOverlay();
         });
 
+        if (btnSpeedProfile != null) {
+            btnSpeedProfile.setOnClickListener(v -> {
+                BlockBlastAccessibilityService svc = BlockBlastAccessibilityService.getInstance();
+                if (svc != null) {
+                    svc.cycleSpeedProfile();
+                } else {
+                    Toast.makeText(this, "Önce Erişilebilirlik iznini açın", Toast.LENGTH_SHORT).show();
+                }
+            });
+        }
+
+        if (btnRecalibrate != null) {
+            btnRecalibrate.setOnClickListener(v -> {
+                CalibrationStore.clearAll(this);
+                BlockBlastAccessibilityService svc = BlockBlastAccessibilityService.getInstance();
+                if (svc != null) {
+                    svc.resetCalibration();
+                }
+                BotState.setCalibrationSummary("Sıfırlandı (sonraki karede otomatik)");
+                Toast.makeText(this, "Kalibrasyon sıfırlandı — oyunu açıp Başlat'a basın", Toast.LENGTH_SHORT).show();
+            });
+        }
+
+        // Only show Xiaomi/HyperOS Autostart button on Xiaomi/Redmi/POCO devices
+        if (btnAutostartSettings != null && !isXiaomiDevice()) {
+            btnAutostartSettings.setVisibility(View.GONE);
+        }
+
         requestNotificationPermissionIfNeeded();
     }
 
@@ -135,6 +169,11 @@ public class MainActivity extends Activity implements BotState.Listener {
         } catch (Exception e) {
             Toast.makeText(this, "Erişilebilirlik ayarları açılamadı", Toast.LENGTH_SHORT).show();
         }
+    }
+
+    private boolean isXiaomiDevice() {
+        String m = (Build.MANUFACTURER != null) ? Build.MANUFACTURER.toLowerCase(java.util.Locale.US) : "";
+        return m.contains("xiaomi") || m.contains("redmi") || m.contains("poco");
     }
 
     private boolean isIgnoringBatteryOptimizations() {
@@ -310,6 +349,13 @@ public class MainActivity extends Activity implements BotState.Listener {
         tvCombo.setText(String.valueOf(BotState.getCombo()));
         tvScore.setText(String.valueOf(BotState.getEstScore()));
         tvOcc.setText(BotState.getBoardOcc() + "/64");
+
+        if (btnSpeedProfile != null) {
+            btnSpeedProfile.setText("Hız: " + BotState.getSpeedProfileLabel());
+        }
+        if (tvCalStatus != null) {
+            tvCalStatus.setText("Kalibrasyon: " + BotState.getCalibrationSummary());
+        }
 
         tvLog.setText(BotState.getLogText());
         scrollLog.post(() -> scrollLog.fullScroll(View.FOCUS_DOWN));

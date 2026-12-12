@@ -1,0 +1,63 @@
+name: Build Universal BlockBlastBot APK (v4.0)
+
+on:
+  push:
+    branches: [ main ]
+    tags: [ 'v*' ]
+  pull_request:
+    branches: [ main ]
+  workflow_dispatch:
+
+jobs:
+  build-and-test:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up JDK 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: 'temurin'
+          java-version: '17'
+
+      - name: Set up Python 3.12
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+
+      - name: Run Python unit tests
+        run: |
+          python3 -m unittest tests/test_combo_strategy.py tests/test_v4_features.py -v
+
+      - name: Compile & run pure-JVM Java unit tests (Solver, Calibration, Vision, SyncMonitor)
+        run: |
+          mkdir -p /tmp/bb-java-test
+          javac -encoding UTF-8 -d /tmp/bb-java-test \
+            android-app/src/com/blockblast/bot/SolverWeights.java \
+            android-app/src/com/blockblast/bot/BlockBlastSolver.java \
+            android-app/src/com/blockblast/bot/DeviceCalibration.java \
+            android-app/src/com/blockblast/bot/BoardVision.java \
+            android-app/src/com/blockblast/bot/SyncMonitor.java \
+            android-app/tests/SolverParityTest.java
+          java -cp /tmp/bb-java-test com.blockblast.bot.SolverParityTest
+
+      - name: Build Universal Android APK
+        run: |
+          SDK_ROOT="${ANDROID_SDK_ROOT:-${ANDROID_HOME:-/usr/local/lib/android/sdk}}"
+          BUILD_TOOLS_DIR="$(ls -d "$SDK_ROOT"/build-tools/* | sort -V | tail -n 1)"
+          PLATFORM_JAR="$(ls -d "$SDK_ROOT"/platforms/android-*/android.jar | sort -V | tail -n 1)"
+          export PATH="$BUILD_TOOLS_DIR:$PATH"
+          export ANDROID_JAR="$PLATFORM_JAR"
+          echo "Using ANDROID_JAR=$ANDROID_JAR"
+          echo "Using BUILD_TOOLS=$BUILD_TOOLS_DIR"
+          bash android-app/build.sh
+          cp android-app/BlockBlastBot.apk BlockBlastBot-v4.0-universal.apk
+
+      - name: Upload APK artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: BlockBlastBot-v4.0-universal-apk
+          path: BlockBlastBot-v4.0-universal.apk
+          retention-days: 30

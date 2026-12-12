@@ -22,12 +22,14 @@ public final class BotState {
 
     public enum Phase {
         IDLE,
+        CALIBRATING,
         WAITING_STABLE,
         SCANNING,
         SOLVING,
         DRAGGING,
         VERIFYING,
         REPLANNING,
+        RECOVERING,
         STOPPED
     }
 
@@ -58,6 +60,8 @@ public final class BotState {
     private static volatile int boardOcc = 0;
     private static volatile long runStartElapsedMs = 0L;
     private static volatile long frozenElapsedMs = 0L;
+    private static volatile String calibrationSummary = "İlk çalıştırmada otomatik";
+    private static volatile String speedProfileLabel = "Dengeli";
 
     private BotState() {}
 
@@ -247,6 +251,24 @@ public final class BotState {
 
     public static int getBoardOcc() {
         return boardOcc;
+    }
+
+    public static String getCalibrationSummary() {
+        return calibrationSummary;
+    }
+
+    public static void setCalibrationSummary(String summary) {
+        calibrationSummary = (summary != null && !summary.isEmpty()) ? summary : "İlk çalıştırmada otomatik";
+        notifyAllListeners();
+    }
+
+    public static String getSpeedProfileLabel() {
+        return speedProfileLabel;
+    }
+
+    public static void setSpeedProfileLabel(String label) {
+        speedProfileLabel = (label != null && !label.isEmpty()) ? label : "Dengeli";
+        notifyAllListeners();
     }
 
     public static void resetStats() {

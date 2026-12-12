@@ -1,33 +1,13 @@
-# Block Blast Bot APK (v3.2)
+# Block Blast Bot v4.0 — Universal Android APK
 
-Standalone native Android APK port of the Grandmaster v3 Block Blast bitboard bot, engineered for floating popup / freeform multi-window use on 3200×2136 landscape tablets (Xiaomi Pad 7 / HyperOS, Android 11–16).
+Standalone native Android Accessibility APK combining:
+- **Grandmaster v4 Unified Solver (`BlockBlastSolver.java` + `SolverWeights.java`):** Sep-CMA-ES optimized weights + O(1) SWAR bitboards + `libtask.so` defenses (`iso2`/`iso3` enclosed cavities, `LimitHighCombo` `minGap >= 5`, shield overlap) + urgent combo beam expansion (`msc >= 2`) + lossless ply-2 transposition table + tiered `InstinctHard` rescue.
+- **Universal Multi-Device Auto-Calibration (`DeviceCalibration.java` + `CalibrationStore.java`):** Works on **any Android phone (portrait)** and **any tablet (landscape)** with zero manual coordinates, plus automatic closed-loop drag self-calibration on the first move.
+- **Multi-Palette & 62-Shape Vision (`BoardVision.java`):** Supports dark/navy, pastel, and vertical-gradient themes, monochrome fever-board protection, and canonical 62-shape tray validation.
+- **Self-Healing Reliability (`SyncMonitor.java` + `BlockBlastAccessibilityService.java`):** Adaptive `Turbo / Dengeli / Güvenli` speed ladder, 15s overlay/ad recovery grace period, Android 14–16 / HyperOS Foreground keep-alive, `onUnbind` rebind race fix, and atomic `GestureDescription`.
 
-## What's New in v3.2 / v3.1
+## Quick Build
 
-- **HyperOS Accessibility Anti-Kill Fix (v3.2):**
-  - Persistent Foreground Service keep-alive active from `onServiceConnected()` until `onUnbind()` (prevents HyperOS PowerKeeper from killing the idle service in background).
-  - `android:stopWithTask="false"` + `onTaskRemoved()` protection so swiping the app from Recents keeps the service and floating popup alive.
-  - Fixed `cleanupService()` rebind race condition where a stale service instance's `onDestroy()` could clear a newly bound instance's state.
-  - 1-tap **Battery Exemption** (`REQUEST_IGNORE_BATTERY_OPTIMIZATIONS`) & **HyperOS Autostart** shortcuts in `MainActivity`, plus persistent `bot_log.txt` tail reload across restarts.
-- **Multi-Palette Vision Support (v3.1):** Palette-agnostic `detectVisibleSide`, `readBoardDetailed`, and `readTray` — removes the bright-theme floor so dark navy/obsidian/midnight, pastel, and vertical-gradient themes all work seamlessly.
-- **Compact Active-Duration Timer (v3.1):** Lightweight 1-second monospace timer (`00:00` / `H:MM:SS`) in the popup header and main screen showing how long the bot has been running (freezes on OFF, resets on next ON).
-- **Floating Popup Window with ON / OFF Toggle:** Auto-opens a compact draggable `TYPE_ACCESSIBILITY_OVERLAY` popup card with a single tactile `● ON / ○ OFF` pill toggle, live `R/C/Score` header, and single-line phase indicator. Main screen also upgraded to a unified ON/OFF toggle with live Score display.
-- **Android 14–16 / HyperOS Accessibility Service Fixes:**
-  - Clean `onUnbind()` lifecycle cleanup + lazy `captureExecutor` recreation (prevents zombie service or `RejectedExecutionException` after HyperOS unbind/rebind).
-  - Android 14+ safe notification handling (avoids calling `startForeground()` inside `AccessibilityService` on API 34–36 without a foreground service type).
-  - **Atomic single-stroke `GestureDescription`** (`willContinue = false` + explicit `mainHandler`) replacing the flaky 3-stage `continueStroke()` chain, with adaptive 2-stage fallback on piece bounce-back.
-  - Adaptive `takeScreenshot()` rate-limit ceiling raised to `1150ms` with automatic recovery + fast 1-frame verification on non-clearing intermediate moves.
-  - `MainActivity` detects the HyperOS "enabled in Settings but system-disconnected" state and shows an explicit recovery prompt.
-- **Grandmaster v3 Solver (`BlockBlastSolver.java`):**
-  - O(1) bitboard evaluation tailored to `libtask.so` (`func_death_blcok` disjoint `3x3`/`1x5`/`5x1` shields, `LimitHighCombo` `minGap >= 5` defense, `LimitSmallBlock` exact 1-, 2-, and 3-cell enclosed cavity penalties).
-  - Exact 3-move sliding `combo` + `movesSinceClear` tracking, super-linear multi-clear scaling, and `12..26` combo ammo occupancy band.
-  - Canonical 62-shape tray validation (`isValidBlockShape`) + `<= 18px` diagonal seam merge.
-  - Duplicate-permutation skipping, lossless ply-2 transposition table, tiered `InstinctHard` rescue, and highest-scoring partial fallback.
-
-## Build
-
-```bash
-bash build.sh
-```
-
-Produces `BlockBlastBot.apk` (versionCode `3`, versionName `3.0`, signed with existing `debug.keystore` for in-place update over v2.0) and copies it to `/storage/emulated/0/Download/BlockBlastBot.apk`.
+- **GitHub Actions (Recommended, zero local SDK setup):** Push to GitHub and download `BlockBlastBot-v4.0-universal-apk` from the **Actions** tab.
+- **Windows PowerShell:** `cd android-app; .\build.ps1`
+- **Linux / macOS / Termux:** `cd android-app && bash build.sh`

@@ -25,7 +25,7 @@
             android:ellipsize="end"
             android:maxLines="1"
             android:maxWidth="148dp"
-            android:text="BB v3 • R0 C0"
+            android:text="BB v4 • R0 C0"
             android:textColor="#F8FAFC"
             android:textSize="10.5sp"
             android:textStyle="bold" />

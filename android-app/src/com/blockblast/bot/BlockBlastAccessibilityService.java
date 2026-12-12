@@ -81,6 +81,8 @@ public class BlockBlastAccessibilityService extends AccessibilityService {
 
     // Adaptive drag mode: default single atomic stroke (safe on Android 16 / HyperOS)
     private volatile boolean useTwoStageDrag = false;
+    private volatile DeviceCalibration activeCalibration = null;
+    private final SyncMonitor syncMonitor = new SyncMonitor(SyncMonitor.SpeedProfile.BALANCED);
 
     // Reusable ping-pong pixel buffers (prevents ~27MB GC churn per screenshot)
     private int[] pixelBufA = null;
@@ -113,6 +115,59 @@ public class BlockBlastAccessibilityService extends AccessibilityService {
     };
 
     private final BotState.Listener overlayStateListener = () -> mainHandler.post(this::refreshOverlayUi);
+
+    public void cycleSpeedProfile() {
+        SyncMonitor.SpeedProfile[] vals = SyncMonitor.SpeedProfile.values();
+        int next = (syncMonitor.getTargetProfile().ordinal() + 1) % vals.length;
+        syncMonitor.setTargetProfile(vals[next]);
+        BotState.setSpeedProfileLabel(vals[next].label);
+        BotState.log("[SPEED] Hedef hız profili: " + vals[next].label);
+    }
+
+    public void resetCalibration() {
+        activeCalibration = null;
+        BotState.log("[CAL] Kalibrasyon önbelleği temizlendi");
+    }
+
+    private DeviceCalibration ensureCalibration(Frame f) {
+        if (f == null) return null;
+        DeviceCalibration cur = activeCalibration;
+        if (cur != null && cur.screenW == f.w && cur.screenH == f.h) {
+            return cur;
+        }
+        DeviceCalibration stored = CalibrationStore.load(this, f.w, f.h);
+        if (stored != null) {
+            activeCalibration = stored;
+            BotState.setCalibrationSummary(stored.summaryLabel());
+            BotState.log("[CAL] Kayıtlı profil yüklendi: " + stored.summaryLabel());
+            return stored;
+        }
+        try {
+            setPhase(BotState.Phase.CALIBRATING, "Ekran otomatik kalibre ediliyor...");
+            DeviceCalibration fresh = DeviceCalibration.calibrateFromFrame(f.pixels, f.w, f.h);
+            activeCalibration = fresh;
+            CalibrationStore.save(this, fresh);
+            BotState.setCalibrationSummary(fresh.summaryLabel());
+            BotState.log("[CAL] Otomatik kalibrasyon başarılı: " + fresh.summaryLabel());
+            return fresh;
+        } catch (Throwable t) {
+            BotState.log("[CAL] Bekleniyor: " + t.getMessage());
+            return null;
+        }
+    }
+
+    private static boolean isPieceStillInTray(List<BlockBlastSolver.Piece> tray, BlockBlastSolver.Piece target, double cellSize) {
+        if (tray == null || target == null) return false;
+        double tol = Math.max(35.0, cellSize * 0.55);
+        for (BlockBlastSolver.Piece p : tray) {
+            if (p.shapeKey.equals(target.shapeKey)
+                    && Math.abs(p.cx - target.cx) <= tol
+                    && Math.abs(p.cy - target.cy) <= tol) {
+                return true;
+            }
+        }
+        return false;
+    }
 
     public static BlockBlastAccessibilityService getInstance() {
         return instance;
@@ -157,8 +212,9 @@ public class BlockBlastAccessibilityService extends AccessibilityService {
 
         BotState.addListener(overlayStateListener);
         BotState.setServiceConnected(true);
+        BotState.setSpeedProfileLabel(syncMonitor.getCurrentProfile().label);
         startForegroundKeepAlive("OFF • Hazır (Servis aktif)");
-        BotState.log("Servis bağlandı (v3.2 HyperOS koruması aktif). Popup pencere hazır.");
+        BotState.log("Servis bağlandı (v4.0 Evrensel + HyperOS koruması aktif). Popup pencere hazır.");
 
         // Short delay lets system_server finish accessibility bind handshake before attaching overlay
         mainHandler.postDelayed(() -> {
@@ -546,7 +602,7 @@ public class BlockBlastAccessibilityService extends AccessibilityService {
         boolean running = BotState.isRunning();
         BotState.Phase p = BotState.getPhase();
         if (tvMiniInfo != null) {
-            tvMiniInfo.setText(String.format(Locale.US, "BB v3 • R%d C%d • %d",
+            tvMiniInfo.setText(String.format(Locale.US, "BB v4 • R%d C%d • %d",
                     BotState.getRound(), BotState.getCombo(), BotState.getEstScore()));
         }
         updateOverlayTimerOnly();
@@ -586,13 +642,16 @@ public class BlockBlastAccessibilityService extends AccessibilityService {
 
     private static final class StableFrame {
         final Frame frame;
-        final int bgSide;
-        final BlockBlastSolver.BoardReadResult boardRes;
+        final DeviceCalibration cal;
+        final boolean visible;
+        final BoardVision.BoardReadResult boardRes;
         final boolean settled;
 
-        StableFrame(Frame frame, int bgSide, BlockBlastSolver.BoardReadResult boardRes, boolean settled) {
+        StableFrame(Frame frame, DeviceCalibration cal, boolean visible,
+                    BoardVision.BoardReadResult boardRes, boolean settled) {
             this.frame = frame;
-            this.bgSide = bgSide;
+            this.cal = cal;
+            this.visible = visible;
             this.boardRes = boardRes;
             this.settled = settled;
         }
@@ -767,79 +826,68 @@ public class BlockBlastAccessibilityService extends AccessibilityService {
 
         Frame prev = captureFrame();
         if (prev == null || stopRequested) return null;
-        if (prev.w < prev.h) {
-            return new StableFrame(prev, 0, null, false);
+        DeviceCalibration cal = ensureCalibration(prev);
+        if (cal == null) {
+            return new StableFrame(prev, null, false, null, false);
         }
 
         int stableStreak = 0;
         Frame lastFrame = prev;
-        int lastBgSide = BlockBlastSolver.detectVisibleSide(prev.pixels, prev.w, prev.h);
-        BlockBlastSolver.BoardReadResult lastBoard =
-                (lastBgSide != 0) ? BlockBlastSolver.readBoardDetailed(prev.pixels, prev.w) : null;
+        boolean lastVis = BoardVision.isBoardVisible(prev.pixels, prev.w, prev.h, cal);
+        BoardVision.BoardReadResult lastBoard =
+                lastVis ? BoardVision.readBoardDetailed(prev.pixels, prev.w, prev.h, cal) : null;
 
         while (!stopRequested && SystemClock.elapsedRealtime() < deadline) {
             Frame curr = captureFrame();
             if (curr == null || stopRequested) return null;
-            if (curr.w < curr.h) {
-                return new StableFrame(curr, 0, null, false);
+            if (curr.w != cal.screenW || curr.h != cal.screenH) {
+                cal = ensureCalibration(curr);
+                if (cal == null) return new StableFrame(curr, null, false, null, false);
+                lastFrame = curr;
+                stableStreak = 0;
+                continue;
             }
 
-            int bgSide = BlockBlastSolver.detectVisibleSide(curr.pixels, curr.w, curr.h);
-            if (bgSide == 0) {
-                return new StableFrame(curr, 0, null, false);
+            boolean vis = BoardVision.isBoardVisible(curr.pixels, curr.w, curr.h, cal);
+            if (!vis) {
+                return new StableFrame(curr, cal, false, null, false);
             }
 
-            BlockBlastSolver.RoiDiff boardDiff =
-                    BlockBlastSolver.computeBoardRoiDiff(lastFrame.pixels, curr.pixels, curr.w);
-            BlockBlastSolver.RoiDiff trayDiff =
-                    BlockBlastSolver.computeTrayRoiDiff(lastFrame.pixels, curr.pixels, curr.w);
-            BlockBlastSolver.BoardReadResult boardRes =
-                    BlockBlastSolver.readBoardDetailed(curr.pixels, curr.w);
+            double mad = BoardVision.computeRoiMad(lastFrame.pixels, curr.pixels, curr.w, curr.h, cal);
+            BoardVision.BoardReadResult boardRes =
+                    BoardVision.readBoardDetailed(curr.pixels, curr.w, curr.h, cal);
 
-            boolean boardStill = (boardDiff.meanAbsDiff < 2.2 && boardDiff.changedRatio < 0.008);
-            boolean trayStill = !requireTrayStable
-                    || (trayDiff.meanAbsDiff < 2.5 && trayDiff.changedRatio < 0.010);
-            boolean cleanBoard = (boardRes.contaminatedCells == 0);
-
+            boolean still = (mad < (requireTrayStable ? 2.4 : 2.8));
             lastFrame = curr;
-            lastBgSide = bgSide;
+            lastVis = true;
             lastBoard = boardRes;
 
-            if (boardStill && trayStill && cleanBoard) {
+            if (still) {
                 stableStreak++;
                 if (stableStreak >= requiredStablePairs) {
-                    return new StableFrame(curr, bgSide, boardRes, true);
+                    return new StableFrame(curr, cal, true, boardRes, true);
                 }
             } else {
                 stableStreak = 0;
-                setPhase(displayPhase, String.format(Locale.US, "%s (dB=%.1f dT=%.1f c=%d)",
-                        label, boardDiff.meanAbsDiff, trayDiff.meanAbsDiff, boardRes.contaminatedCells));
+                setPhase(displayPhase, String.format(Locale.US, "%s (mad=%.1f)", label, mad));
             }
         }
-
-        if (lastBoard != null && lastBoard.contaminatedCells > 0) {
-            BotState.log(String.format(Locale.US,
-                    "[STABLE WARN] maxWait (%dms) aşıldı, contam=%d maxStd=%.1f",
-                    maxWaitMs, lastBoard.contaminatedCells, lastBoard.maxInnerStd));
-        }
-        return new StableFrame(lastFrame, lastBgSide, lastBoard, false);
+        return new StableFrame(lastFrame, cal, lastVis, lastBoard, false);
     }
 
-    /**
-     * Dispatches a touch drag from (sx, sy) to (fx, fy).
-     * Uses a single atomic GestureDescription (willContinue=false) by default to avoid Android 14-16 /
-     * HyperOS continueStroke cancellations, with optional 2-stage settle fallback if a piece bounces.
-     */
-    private DragStatus performDrag(float sx, float sy, float fx, float fy, long extraHoldMs, boolean twoStage) {
+    private DragStatus performDrag(DeviceCalibration cal, float sx, float sy, float fx, float fy,
+                                   long baseDurationMs, long extraHoldMs, boolean twoStage) {
         if (stopRequested) return DragStatus.STOPPED;
         touchHeartbeat();
 
-        final float csx = Math.max(8f, Math.min(BlockBlastSolver.EXPECTED_W - 8f, sx));
-        final float csy = Math.max(8f, Math.min(BlockBlastSolver.EXPECTED_H - 8f, sy));
-        float cfx = Math.max(8f, Math.min(BlockBlastSolver.EXPECTED_W - 8f, fx));
-        final float cfy = Math.max(8f, Math.min(BlockBlastSolver.EXPECTED_H - 8f, fy));
+        final float maxX = Math.max(16f, cal.screenW - 8f);
+        final float maxY = Math.max(16f, cal.screenH - 8f);
+        final float csx = Math.max(8f, Math.min(maxX, sx));
+        final float csy = Math.max(8f, Math.min(maxY, sy));
+        float cfx = Math.max(8f, Math.min(maxX, fx));
+        final float cfy = Math.max(8f, Math.min(maxY, fy));
         if (Math.abs(cfx - csx) < 1f && Math.abs(cfy - csy) < 1f) {
-            cfx = Math.min(BlockBlastSolver.EXPECTED_W - 8f, csx + 2f);
+            cfx = Math.min(maxX, csx + 2f);
         }
         final float finalFx = cfx;
 
@@ -848,8 +896,7 @@ public class BlockBlastAccessibilityService extends AccessibilityService {
         AtomicReference<DragStatus> statusRef = new AtomicReference<>(DragStatus.TIMEOUT);
 
         if (!twoStage) {
-            // Single atomic stroke: zero continueStroke IPC gaps -> rock-solid on Android 16 / HyperOS
-            final long durationMs = 310L + extraHoldMs;
+            final long durationMs = Math.max(150L, baseDurationMs) + extraHoldMs;
             Path path = new Path();
             path.moveTo(csx, csy);
             path.lineTo(finalFx, cfy);
@@ -889,8 +936,7 @@ public class BlockBlastAccessibilityService extends AccessibilityService {
                 }
             });
         } else {
-            // 2-stage fallback: smooth drag -> non-zero 0.5px settle hold
-            final long moveMs = 240L + extraHoldMs;
+            final long moveMs = Math.max(140L, baseDurationMs - 30L) + extraHoldMs;
             final long settleMs = 75L + (extraHoldMs / 2L);
 
             Path pMove = new Path();
@@ -899,7 +945,7 @@ public class BlockBlastAccessibilityService extends AccessibilityService {
 
             Path pHold = new Path();
             pHold.moveTo(finalFx, cfy);
-            pHold.lineTo(Math.min(BlockBlastSolver.EXPECTED_W - 8f, finalFx + 0.5f), cfy);
+            pHold.lineTo(Math.min(maxX, finalFx + 0.5f), cfy);
 
             GestureDescription.StrokeDescription s1 =
                     new GestureDescription.StrokeDescription(pMove, 0L, moveMs, true);
@@ -1002,15 +1048,15 @@ public class BlockBlastAccessibilityService extends AccessibilityService {
     }
 
     /**
-     * Stateless, self-healing v3 main state machine:
-     * WAITING_STABLE -> SCANNING -> SOLVING (v3) -> (DRAGGING -> VERIFYING -> [REPLANNING])
+     * Stateless, self-healing v4 universal main state machine:
+     * CALIBRATING -> WAITING_STABLE -> SCANNING -> SOLVING (v4) -> DRAGGING -> VERIFYING -> [RECOVERING/REPLANNING]
      */
     private String botLoop() {
         long estScore = 0L;
         int combo = 0;
         int movesSinceClear = 0;
         int roundsDone = 0;
-        int[] cmTmp = new int[2];
+        int[] cmTmp = new int[3];
 
         int notVisibleRetries = 0;
         int trayRetries = 0;
@@ -1021,7 +1067,6 @@ public class BlockBlastAccessibilityService extends AccessibilityService {
 
         StableFrame cachedStable = null;
 
-        // Short grace period so ON toggle touch ripple settles
         if (!sleepInterruptible(260L)) {
             return "Kullanıcı durdurdu";
         }
@@ -1031,7 +1076,7 @@ public class BlockBlastAccessibilityService extends AccessibilityService {
                 acquireOrRenewWakeLock();
                 touchHeartbeat();
 
-                // --- 1. WAITING_STABLE ---
+                // --- 1. WAITING_STABLE & AUTO-CALIBRATION ---
                 StableFrame sf = cachedStable;
                 cachedStable = null;
                 if (sf == null) {
@@ -1056,31 +1101,24 @@ public class BlockBlastAccessibilityService extends AccessibilityService {
                 }
                 captureFails = 0;
 
-                if (sf.frame.w < sf.frame.h) {
+                DeviceCalibration cal = sf.cal;
+                if (cal == null || !sf.visible || sf.boardRes == null) {
                     notVisibleRetries++;
-                    BotState.log("[PORTRAIT] Ekran dikey modda (" + sf.frame.w + "x" + sf.frame.h + ")");
-                    if (notVisibleRetries >= 3) {
-                        return "Ekran dikey modda! Tableti yatay moda çevirin";
-                    }
-                    if (!sleepInterruptible(600L)) return "Kullanıcı durdurdu";
-                    continue;
-                }
-
-                // --- 2. SCANNING ---
-                setPhase(BotState.Phase.SCANNING, "Tahta ve tepsi okunuyor");
-                if (sf.bgSide == 0 || sf.boardRes == null) {
-                    notVisibleRetries++;
-                    BotState.log("[SCAN] Tahta görünmüyor (" + notVisibleRetries + "/" + MAX_NOT_VISIBLE_RETRIES + ")");
-                    if (notVisibleRetries >= MAX_NOT_VISIBLE_RETRIES) {
+                    setPhase(BotState.Phase.RECOVERING,
+                            "Oyun ekranı bekleniyor (" + notVisibleRetries + "/15)");
+                    BotState.log("[RECOVER] Tahta görünmüyor (" + notVisibleRetries + "/15)");
+                    if (notVisibleRetries >= 15) {
                         return "Tahta görünmüyor (Oyun Bitti / Reklam / Menü)";
                     }
-                    if (!sleepInterruptible(450L)) return "Kullanıcı durdurdu";
+                    if (!sleepInterruptible(1000L)) return "Kullanıcı durdurdu";
                     continue;
                 }
                 notVisibleRetries = 0;
 
+                // --- 2. SCANNING ---
+                setPhase(BotState.Phase.SCANNING, "Tahta ve tepsi okunuyor");
                 List<BlockBlastSolver.Piece> pieces =
-                        BlockBlastSolver.readTray(sf.frame.pixels, sf.frame.w, sf.bgSide, true);
+                        BoardVision.readTray(sf.frame.pixels, sf.frame.w, sf.frame.h, cal, true);
                 if (pieces.isEmpty() || pieces.size() > 3) {
                     trayRetries++;
                     BotState.log("[SCAN] Tepsi okunamadı (bulunan=" + pieces.size()
@@ -1095,22 +1133,21 @@ public class BlockBlastAccessibilityService extends AccessibilityService {
 
                 long board = sf.boardRes.board;
                 int occStart = Long.bitCount(board);
-                boolean highScoreRegime = (estScore >= 2000L || roundsDone >= 25);
 
-                // --- 3. SOLVING (v3 Engine) ---
+                // --- 3. SOLVING (v4 Unified Engine) ---
                 setPhase(BotState.Phase.SOLVING,
                         String.format(Locale.US, "R%d • occ=%d C%d taş=%d", roundsDone, occStart, combo, pieces.size()));
                 long t0 = SystemClock.elapsedRealtime();
                 BlockBlastSolver.SolveResult solved =
-                        BlockBlastSolver.solveRound(board, pieces, combo, movesSinceClear, highScoreRegime);
+                        BlockBlastSolver.solveRound(board, pieces, combo, movesSinceClear);
                 List<BlockBlastSolver.PlanStep> plan = solved.plan;
                 long solveMs = SystemClock.elapsedRealtime() - t0;
 
                 if (plan.isEmpty()) {
                     noMoveRetries++;
                     BotState.log(String.format(Locale.US,
-                            "[NO MOVE] deneme %d/%d (occ=%d, taş=%d, contam=%d) -> yeniden taranıyor",
-                            noMoveRetries, MAX_NO_MOVE_RETRIES, occStart, pieces.size(), sf.boardRes.contaminatedCells));
+                            "[NO MOVE] deneme %d/%d (occ=%d, taş=%d) -> yeniden taranıyor",
+                            noMoveRetries, MAX_NO_MOVE_RETRIES, occStart, pieces.size()));
                     if (noMoveRetries >= MAX_NO_MOVE_RETRIES) {
                         return String.format(Locale.US,
                                 "Oyun Bitti (No Space Left - R%d, est+=%d)", roundsDone, estScore);
@@ -1131,10 +1168,12 @@ public class BlockBlastAccessibilityService extends AccessibilityService {
                     planDesc.append(String.format(Locale.US, "s%d(%dx%d)->(%d,%d)[L=%d]",
                             st.pieceIdx, pc.h, pc.w, st.r0, st.c0, st.lines));
                 }
-                BotState.log(String.format(Locale.US, "R%03d | occ=%d C%d m%d | %dms | %s",
-                        roundsDone, occStart, combo, movesSinceClear, solveMs, planDesc.toString()));
+                SyncMonitor.SpeedProfile prof = syncMonitor.getCurrentProfile();
+                BotState.setSpeedProfileLabel(prof.label);
+                BotState.log(String.format(Locale.US, "R%03d [%s] | occ=%d C%d m%d | %dms | %s",
+                        roundsDone, prof.label, occStart, combo, movesSinceClear, solveMs, planDesc.toString()));
 
-                // --- 4. STEP-BY-STEP DRAGGING + FAST POST-MOVE VERIFICATION ---
+                // --- 4. STEP-BY-STEP DRAGGING + CLOSED-LOOP VERIFICATION ---
                 long liveBoard = board;
                 int remainingPiecesInTray = pieces.size();
                 boolean replanned = false;
@@ -1144,7 +1183,8 @@ public class BlockBlastAccessibilityService extends AccessibilityService {
 
                     BlockBlastSolver.PlanStep st = plan.get(i);
                     BlockBlastSolver.Piece pc = pieces.get(st.pieceIdx);
-                    BlockBlastSolver.DragCoords dc = BlockBlastSolver.computeDragCoords(pc, st.r0, st.c0);
+                    int[] dc = cal.computeDragCoords(pc.cx, pc.cy, pc.h, pc.w, st.r0, st.c0);
+                    int sx = dc[0], sy = dc[1], fx = dc[2], fy = dc[3];
 
                     String moveTag = String.format(Locale.US, "R%d [%d/%d] s%d(%dx%d)->(%d,%d)",
                             roundsDone, i + 1, plan.size(), st.pieceIdx, pc.h, pc.w, st.r0, st.c0);
@@ -1152,16 +1192,14 @@ public class BlockBlastAccessibilityService extends AccessibilityService {
 
                     long extraHoldMs = (verifyFails > 0) ? (50L * Math.min(verifyFails, 3)) : 0L;
                     boolean twoStageNow = useTwoStageDrag;
-                    DragStatus dragStatus = performDrag(dc.sx, dc.sy, dc.fx, dc.fy, extraHoldMs, twoStageNow);
+                    DragStatus dragStatus = performDrag(
+                            cal, sx, sy, fx, fy, prof.dragDurationMs, extraHoldMs, twoStageNow);
                     if (dragStatus == DragStatus.STOPPED || stopRequested) {
                         return "Kullanıcı durdurdu";
                     }
                     if (dragStatus != DragStatus.OK) {
                         verifyFails++;
-                        if (twoStageNow) {
-                            // Fall back immediately to atomic single-stroke if 2-stage was cancelled
-                            useTwoStageDrag = false;
-                        }
+                        if (twoStageNow) useTwoStageDrag = false;
                         BotState.log("[DRAG " + dragStatus.name() + "] " + moveTag
                                 + " (" + verifyFails + "/" + MAX_VERIFY_FAILS + ") -> REPLANNING");
                         setPhase(BotState.Phase.REPLANNING, "Sürükleme " + dragStatus.name());
@@ -1176,7 +1214,7 @@ public class BlockBlastAccessibilityService extends AccessibilityService {
                     boolean isLastPieceOfTray = (remainingPiecesInTray <= 1);
                     boolean expectClear = (st.lines > 0);
 
-                    if (!sleepInterruptible(expectClear ? 250L : 170L)) {
+                    if (!sleepInterruptible(expectClear ? prof.postClearSleepMs : prof.postPlainSleepMs)) {
                         return "Kullanıcı durdurdu";
                     }
 
@@ -1184,24 +1222,21 @@ public class BlockBlastAccessibilityService extends AccessibilityService {
                     List<BlockBlastSolver.Piece> vPieces = null;
                     boolean fastVerified = false;
 
-                    // Fast 1-frame verification for clean intermediate non-clearing moves
-                    if (!expectClear && !isLastPieceOfTray) {
+                    if (!expectClear && !isLastPieceOfTray && cal.dragCalibrated) {
                         setPhase(BotState.Phase.VERIFYING, "Hızlı doğrulama " + moveTag);
                         Frame f1 = captureFrame();
                         if (stopRequested) return "Kullanıcı durdurdu";
-                        if (f1 != null && f1.w >= f1.h) {
-                            int bg1 = BlockBlastSolver.detectVisibleSide(f1.pixels, f1.w, f1.h);
-                            if (bg1 != 0) {
-                                BlockBlastSolver.BoardReadResult br1 =
-                                        BlockBlastSolver.readBoardDetailed(f1.pixels, f1.w);
-                                if (br1.contaminatedCells == 0 && br1.board == st.boardAfter) {
-                                    List<BlockBlastSolver.Piece> vp1 =
-                                            BlockBlastSolver.readTray(f1.pixels, f1.w, bg1, false);
-                                    if (!BlockBlastSolver.isPieceStillInTray(vp1, pc)) {
-                                        vf = new StableFrame(f1, bg1, br1, true);
-                                        vPieces = vp1;
-                                        fastVerified = true;
-                                    }
+                        if (f1 != null && f1.w == cal.screenW && f1.h == cal.screenH
+                                && BoardVision.isBoardVisible(f1.pixels, f1.w, f1.h, cal)) {
+                            BoardVision.BoardReadResult br1 =
+                                    BoardVision.readBoardDetailed(f1.pixels, f1.w, f1.h, cal);
+                            if (br1.board == st.boardAfter) {
+                                List<BlockBlastSolver.Piece> vp1 =
+                                        BoardVision.readTray(f1.pixels, f1.w, f1.h, cal, false);
+                                if (!isPieceStillInTray(vp1, pc, cal.cellSize)) {
+                                    vf = new StableFrame(f1, cal, true, br1, true);
+                                    vPieces = vp1;
+                                    fastVerified = true;
                                 }
                             }
                         }
@@ -1219,37 +1254,67 @@ public class BlockBlastAccessibilityService extends AccessibilityService {
                         );
                         if (stopRequested) return "Kullanıcı durdurdu";
 
-                        if (vf == null || vf.frame == null || vf.bgSide == 0 || vf.boardRes == null) {
+                        if (vf == null || vf.frame == null || !vf.visible || vf.boardRes == null) {
                             BotState.log("[VERIFY] Ekran geçici olarak okunamadı -> REPLANNING");
                             setPhase(BotState.Phase.REPLANNING, "Doğrulama karesi alınamadı");
                             replanned = true;
                             break;
                         }
-                        vPieces = BlockBlastSolver.readTray(vf.frame.pixels, vf.frame.w, vf.bgSide, isLastPieceOfTray);
+                        vPieces = BoardVision.readTray(
+                                vf.frame.pixels, vf.frame.w, vf.frame.h, cal, isLastPieceOfTray);
                     }
 
                     long actualBoard = vf.boardRes.board;
                     int diffBits = Long.bitCount(actualBoard ^ st.boardAfter);
 
+                    // Closed-loop self-calibration of dragScale & dragLiftY on first non-clearing landing
+                    if (!cal.dragCalibrated && !expectClear && actualBoard != liveBoard) {
+                        long added = actualBoard & ~liveBoard;
+                        if (Long.bitCount(added) == pc.ncells) {
+                            int minR = 8, minC = 8;
+                            long tmp = added;
+                            while (tmp != 0L) {
+                                int bit = Long.numberOfTrailingZeros(tmp);
+                                int r = bit / 8, c = bit % 8;
+                                if (r < minR) minR = r;
+                                if (c < minC) minC = c;
+                                tmp &= (tmp - 1L);
+                            }
+                            DeviceCalibration refined = cal.refineDragFromLanding(
+                                    sx, sy, fx, fy, pc.h, pc.w, minR, minC);
+                            if (refined != null) {
+                                cal = refined;
+                                activeCalibration = refined;
+                                CalibrationStore.save(this, refined);
+                                BotState.setCalibrationSummary(refined.summaryLabel());
+                                BotState.log(String.format(Locale.US,
+                                        "[CAL] Drag kalibre edildi: scale=%.3f lift=%.1f (hedef=%d,%d iniş=%d,%d)",
+                                        refined.dragScale, refined.dragLiftY, st.r0, st.c0, minR, minC));
+                            }
+                        }
+                    }
+
                     boolean bounced;
                     if (!isLastPieceOfTray) {
-                        bounced = BlockBlastSolver.isPieceStillInTray(vPieces, pc);
+                        bounced = isPieceStillInTray(vPieces, pc, cal.cellSize);
                     } else {
                         bounced = (actualBoard == liveBoard)
                                 && (vPieces.size() == 1)
-                                && BlockBlastSolver.isPieceStillInTray(vPieces, pc);
+                                && isPieceStillInTray(vPieces, pc, cal.cellSize);
                     }
 
-                    if (bounced || diffBits != 0) {
+                    boolean synced = syncMonitor.record(st.boardAfter, actualBoard);
+                    BotState.setSpeedProfileLabel(syncMonitor.getCurrentProfile().label);
+
+                    if (bounced || !synced) {
                         verifyFails++;
                         if (bounced) {
-                            // Self-adapt drag strategy on bounce-back
                             useTwoStageDrag = !useTwoStageDrag;
                         }
                         BotState.log(String.format(Locale.US,
-                                "[VERIFY FAIL] %s | bounced=%b expOcc=%d actOcc=%d diffBits=%d expL=%d contam=%d (%d/%d) -> REPLANNING",
+                                "[VERIFY FAIL] %s | bounced=%b expOcc=%d actOcc=%d diffBits=%d (%d/%d) -> REPLANNING",
                                 moveTag, bounced, Long.bitCount(st.boardAfter), Long.bitCount(actualBoard),
-                                diffBits, st.lines, vf.boardRes.contaminatedCells, verifyFails, MAX_VERIFY_FAILS));
+                                diffBits, verifyFails, MAX_VERIFY_FAILS));
                         setPhase(BotState.Phase.REPLANNING,
                                 bounced ? "Taş geri sekti -> yeniden çözülüyor"
                                         : "Tahta uyuşmazlığı (" + diffBits + " bit) -> yeniden çözülüyor");
@@ -1258,19 +1323,16 @@ public class BlockBlastAccessibilityService extends AccessibilityService {
                             return String.format(Locale.US,
                                     "Ardışık doğrulama/geri sekme hatası (%dx)", verifyFails);
                         }
-                        if (vf.settled && vf.boardRes.contaminatedCells == 0) {
-                            cachedStable = vf;
-                        }
+                        if (vf.settled) cachedStable = vf;
                         replanned = true;
                         break;
                     }
 
-                    // Move verified! Advance sliding 3-move combo state & score
                     verifyFails = 0;
                     liveBoard = actualBoard;
                     remainingPiecesInTray--;
 
-                    BlockBlastSolver.advanceComboState(combo, movesSinceClear, st.lines, cmTmp);
+                    BlockBlastSolver.stepCombo(combo, movesSinceClear, st.lines, cmTmp);
                     combo = cmTmp[0];
                     movesSinceClear = cmTmp[1];
                     estScore += BlockBlastSolver.estimateStepPoints(pc.ncells, st.lines, combo, actualBoard);
@@ -1283,7 +1345,7 @@ public class BlockBlastAccessibilityService extends AccessibilityService {
                             Long.bitCount(actualBoard)
                     );
 
-                    if (i == plan.size() - 1 && vf.settled && vf.boardRes.contaminatedCells == 0) {
+                    if (i == plan.size() - 1 && vf.settled) {
                         if ((isLastPieceOfTray && vPieces.size() == 3)
                                 || (!isLastPieceOfTray && !vPieces.isEmpty())) {
                             cachedStable = vf;
